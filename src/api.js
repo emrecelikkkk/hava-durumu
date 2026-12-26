@@ -226,7 +226,10 @@ export async function load(p, { force = false, onUpdate }) {
   const airP = air(p.lat, p.lon).catch(() => null);
   // Ana servis 4 saniyede yanıt vermezse beklerken yedeğin tahmini gösterilir.
   let done = false; const main = rawForecast(p, force).finally(() => { done = true; });
-  sleep(4000).then(async () => { if (done) return; const v = await metNo(p.lat, p.lon); if (!done) onUpdate({ ...assemble(p, { ...v, source: 'metno', at: Date.now() / 1000 }, {}), pending: true }); }).catch(() => {});
+  sleep(4000).then(async () => { if (done) return; const v = { ...(await metNo(p.lat, p.lon)), source: 'metno' }; if (done) return;
+    keep('fc:' + placeKey(p), v); // ana servis yanıt vermeden internet kesilirse elde bu kalsın
+    onUpdate({ ...assemble(p, { ...v, at: Date.now() / 1000 }, {}), pending: true });
+  }).catch(() => {});
   const fc = await main;
   const quick = await Promise.race([extra, sleep(700)]);
   if (!quick) onUpdate({ ...assemble(p, fc, {}), pending: true });

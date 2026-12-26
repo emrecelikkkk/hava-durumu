@@ -50,7 +50,9 @@ async function open(b, broken = [], opt = {}) {
     const p = await open(b); await has(p, 'güncellendi'); p.broken = ['om', 'met', 'obs', 'prev', 'air']; await p.click('#again'); await has(p, 'Bağlantı kurulamadı'); assert.notEqual(await p.innerText('#temp'), '–');
     p.broken = []; await p.evaluate(() => dispatchEvent(new Event('online'))); await p.waitForFunction(() => /güncellendi/.test(document.querySelector('#status').innerText)); assert.deepEqual(p.errors, []);
   });
-  T('ana kaynak takılı: 7 saniyede yedek görünür', async () => { const p = await open(b, ['om:hang']); await p.waitForFunction(() => /^[−\d]+°$/.test(document.querySelector('#temp').textContent), null, { timeout: 7000 }); assert.match(await p.innerText('#daylist'), /Bugün/); assert.deepEqual(p.errors, []); });
+  T('ana kaynak takılı: 7 saniyede yedek görünür', async () => { const p = await open(b, ['om:hang']); await p.waitForFunction(() => /^[−\d]+°$/.test(document.querySelector('#temp').textContent), null, { timeout: 7000 }); assert.match(await p.innerText('#daylist'), /Bugün/);
+    p.broken = ['om', 'met', 'obs', 'prev', 'air']; await p.reload(); await has(p, 'güncellendi', 7000); assert.match(await p.innerText('#temp'), /\d+°/); // geçici tahmin de saklanır
+    assert.deepEqual(p.errors, []); });
   T('hiç veri yok: açık hata iletisi', async () => { const p = await open(b, ['om', 'met', 'obs', 'prev', 'air']); await has(p, 'ulaşılamadı'); await p.click('#unit'); assert.deepEqual(p.errors, []); });
   await Promise.all(jobs); await b.close();
 })();
