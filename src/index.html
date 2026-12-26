@@ -5,39 +5,43 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Hava Durumu</title>
 <meta name="description" content="Yedi meteoroloji merkezinin tahminini birleştiren, en yakın istasyona göre düzelten hava durumu.">
-<meta name="theme-color" content="#1f5688">
+<meta name="theme-color" content="#0f5fb0">
 <!--PWA-->
 <style>/*CSS*/</style>
 </head>
 <body>
+<div id="scene" aria-hidden="true"></div>
 <header id="hero">
-  <canvas id="sky" aria-hidden="true"></canvas>
   <div class="bar">
     <form id="search" role="search">
       <label class="vh" for="q">Şehir ya da ilçe ara</label>
       <input id="q" type="search" placeholder="Şehir ya da ilçe ara" autocomplete="off" enterkeyhint="search" role="combobox" aria-expanded="false" aria-controls="found" aria-autocomplete="list">
       <ul id="found" role="listbox" aria-label="Arama sonuçları" hidden></ul>
     </form>
-    <button id="locate" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 3 3 10.5l7.5 3L13.5 21z"/></svg><span>Konumum</span></button>
+    <button id="locate" type="button" aria-label="Konumumu kullan"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 3 3 10.5l7.5 3L13.5 21z"/></svg><span>Konumum</span></button>
     <button id="unit" type="button" aria-label="Sıcaklık birimini değiştir"></button>
   </div>
   <nav id="saved" aria-label="Kayıtlı yerler"></nav>
   <div id="read">
     <div class="where"><h1 id="name"></h1><button id="save" type="button" aria-pressed="false"></button></div>
     <p id="when"></p>
-    <div class="big"><span id="temp"></span><div><p id="cond"></p><p id="feels"></p></div></div>
-    <p id="story"></p>
+    <p id="temp"></p>
+    <p id="cond"></p>
+    <p id="range"></p>
+    <p id="feels"></p>
+    <div id="status" role="status"></div>
   </div>
-  <div id="land"><svg id="ridge" aria-hidden="true"></svg>
-    <input id="scrub" type="range" min="0" max="24" value="0" aria-label="Önümüzdeki 24 saatte saat seç"></div>
+  <svg id="hill" viewBox="0 0 1200 260" preserveAspectRatio="none" aria-hidden="true"><defs><linearGradient id="hg" x2="0" y2="1"><stop offset="0" stop-color="var(--hill)"/><stop offset=".45" stop-color="var(--hill)" stop-opacity=".75"/><stop offset="1" stop-color="var(--hill)" stop-opacity="0"/></linearGradient></defs><path d="M0 96C180 20 330 30 520 78S940 130 1200 40V260H0z" fill="url(#hg)" opacity=".55"/><path d="M0 150C260 120 420 60 700 74S1060 110 1200 96V260H0z" fill="url(#hg)"/></svg>
+  <div id="person" role="img"></div>
+  <div id="slide"><label for="scrub">Saati kaydırın, gökyüzü ve kıyafet değişsin</label><input id="scrub" type="range" min="0" max="24" value="0"></div>
 </header>
 <main>
-  <div id="status" role="status"></div>
-  <section id="alerts" aria-label="Dikkat edilecekler"></section>
-  <section id="hours"><h2>Saat saat</h2><div class="scroll" id="hourlist" tabindex="0" aria-label="48 saatlik tahmin, yana kaydırılabilir"></div></section>
-  <section id="days"><h2>Önümüzdeki günler</h2><div id="daylist"></div></section>
-  <section id="trust"></section>
-  <section id="more"><h2>Şu anki ayrıntılar</h2><dl id="facts"></dl></section>
+  <section id="brief" class="card"><h2>Kısa özet</h2><p id="story"></p><p id="wear"></p><div id="alerts"></div></section>
+  <section id="rain" class="card"></section>
+  <section id="hours" class="card"><h2>Saat saat</h2><div class="scroll" id="hourlist" tabindex="0" role="group" aria-label="48 saatlik tahmin, yana kaydırılabilir"></div></section>
+  <section id="days" class="card"><h2>Önümüzdeki günler</h2><div id="daylist"></div></section>
+  <section id="trust" class="card"></section>
+  <dl id="facts" aria-label="Şu anki ayrıntılar"></dl>
   <footer id="foot"></footer>
 </main>
 <script type="module">/*JS*/</script>

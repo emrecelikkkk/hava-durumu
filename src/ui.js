@@ -1,6 +1,7 @@
 import { MODELS, sunTimes, moonPhase, warnings } from './engine.js';
 import { store, load, geocode, dayKeyFor, distance, fold } from './api.js';
 import { PROVINCES, DISTRICTS } from './places.js';
+import { scene, outfit, person, listWords } from './scene.js';
 
 const $ = id => document.getElementById(id), HOUR = 3600;
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
@@ -25,9 +26,9 @@ const windName = d => WINDS[Math.round(d / 45) % 8];
 
 function icon(k, day = true) {
   const sun = (x, y, r) => `<circle cx="${x}" cy="${y}" r="${r}" fill="var(--sun)"/>` + [...Array(8)].map((_, i) => { const a = i * Math.PI / 4, c = Math.cos(a), s = Math.sin(a); return `<path d="M${x + c * (r + 3)} ${y + s * (r + 3)}L${x + c * (r + 6)} ${y + s * (r + 6)}" stroke="var(--sun)" stroke-width="2.4" stroke-linecap="round"/>`; }).join('');
-  const moon = (x, y, s) => `<path transform="translate(${x} ${y}) scale(${s})" d="M4-10A10 10 0 1 0 9 5 8 8 0 0 1 4-10z" fill="light-dark(#5a6fa8,#c9d4f5)"/>`;
+  const moon = (x, y, s) => `<path transform="translate(${x} ${y}) scale(${s})" d="M4-10A10 10 0 1 0 9 5 8 8 0 0 1 4-10z" fill="#dfe6ff"/>`;
   const cloud = (x, y, s, c) => `<path transform="translate(${x} ${y}) scale(${s})" d="M-11 8a6.5 6.5 0 0 1-.6-13A9.500 9.500 0 0 1 6.500-6.500 7.300 7.300 0 0 1 10.500 8z" fill="${c}"/>`;
-  const L = 'light-dark(#9fb3bf,#8fa5b3)', D = 'light-dark(#6d828f,#6b8291)';
+  const L = '#f1f6fb', D = '#b4c5d6';
   const drops = (n, w, l = 6) => [...Array(n)].map((_, i) => `<path d="M${20 - (n - 1) * 3.5 + i * 7} 28.500l-${l / 3} ${l}" stroke="var(--rain)" stroke-width="${w}" stroke-linecap="round"/>`).join('');
   const flakes = n => [...Array(n)].map((_, i) => `<circle cx="${20 - (n - 1) * 4 + i * 8}" cy="${31 + i % 2 * 3}" r="2" fill="var(--rain)"/>`).join('');
   const body = {
@@ -42,53 +43,18 @@ function icon(k, day = true) {
 }
 const arrow = d => d === null ? '' : `<svg class="wind" viewBox="0 0 12 12" style="transform:rotate(${Math.round(d)}deg)" aria-hidden="true"><path d="M6 12 1.500 1 6 3.500 10.500 1z"/></svg>`;
 
-/* ---------- Gökyüzü ve sıcaklık sırtı ---------- */
+/* ---------- Sahne ---------- */
 const mix = (a, b, f) => a.map((v, i) => v + (b[i] - v) * f), hex = h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16)), rgb = c => `rgb(${c.map(Math.round)})`;
-const SKY = [[-14, '#0a1233', '#1a2756'], [-7, '#182357', '#4d4a86'], [-1, '#33477f', '#d1785a'], [5, '#2d6199', '#e9ad72'], [14, '#1f66a6', '#7db6de'], [90, '#175d9e', '#79b8e6']].map(([e, a, b]) => [e, hex(a), hex(b)]);
-function skyAt(elev, cloud) {
-  let i = SKY.findIndex(s => s[0] > elev); if (i < 0) i = SKY.length - 1; if (i === 0) i = 1;
-  const a = SKY[i - 1], b = SKY[i], f = Math.min(1, Math.max(0, (elev - a[0]) / (b[0] - a[0]))), lit = Math.min(1, Math.max(0, (elev + 8) / 16)), g = Math.max(0, cloud / 100 - 0.25) / 0.75 * 0.85;
-  return [mix(mix(a[1], b[1], f), mix(hex('#141c2c'), hex('#43586a'), lit), g), mix(mix(a[2], b[2], f), mix(hex('#242e40'), hex('#93a5b1'), lit), g)];
-}
-let view = [];
-const rand = n => { const x = Math.sin(n * 127.1) * 43758.5453; return x - Math.floor(x); };
-function drawSky() {
-  const cv = $('sky'), W = $('hero').clientWidth, H = $('hero').clientHeight, r = Math.min(2, devicePixelRatio || 1);
-  if (!view.length || !W) return;
-  cv.width = W * r; cv.height = H * r;
-  const c = cv.getContext('2d'); c.scale(r, r);
-  const L = $('land').offsetTop, LH = $('land').clientHeight, n = view.length - 1, val = (x, k) => { const f = x / W * n, i = Math.min(n - 1, Math.floor(f)); return view[i][k] + (view[i + 1][k] - view[i][k]) * (f - i); };
-  for (let x = 0; x < W; x += 3) {
-    const [a, b] = skyAt(val(x, 'elev'), val(x, 'cloud')), g = c.createLinearGradient(0, 0, 0, L + LH * .75);
-    g.addColorStop(0, rgb(a)); g.addColorStop(.45, rgb(mix(a, b, .18))); g.addColorStop(1, rgb(b)); c.fillStyle = g; c.fillRect(x, 0, 3.5, H);
+let view = [], sceneKey = '', fitKey = '';
+function stage(h) { // yalnızca değişince çizilir; animasyonlar baştan başlamaz
+  const s = scene(h, moonPhase(h.ts), S.place.lat < 0), o = outfit(h), root = document.documentElement;
+  if (s.key !== sceneKey) {
+    sceneKey = s.key; $('scene').innerHTML = s.html;
+    s.colors.forEach((c, i) => root.style.setProperty(['--s1', '--s2', '--s3', '--hill'][i], c)); document.querySelector('meta[name=theme-color]').content = s.colors[0];
   }
-  for (let s = 0; s < W / 6; s++) { const x = rand(s) * W, e = val(x, 'elev'), a = Math.min(1, (-e - 6) / 8) * (1 - val(x, 'cloud') / 100); if (a > 0) { c.fillStyle = `rgba(255,255,255,${a * (.3 + rand(s + 9) * .6)})`; c.beginPath(); c.arc(x, rand(s + 500) * (L + LH * .4), .6 + rand(s + 77) * .8, 0, 7); c.fill(); } }
-  // Güneş ya da ay: seçili saatin yatay yerinde, gerçek yüksekliğine göre
-  const h = view[Math.min(S.i, n)], sx = Math.min(W - 40, Math.max(40, S.i / n * W)), up = h.elev > -1, sy = up ? L + LH * .42 - Math.min(1, h.elev / 65) * (LH * .42 + 40) : L + 6, dim = 1 - (h.cloud / 100) ** 2;
-  if (up) { const g = c.createRadialGradient(sx, sy, 8, sx, sy, 110); g.addColorStop(0, `rgba(255,226,150,${.75 * dim})`); g.addColorStop(1, 'rgba(255,226,150,0)'); c.fillStyle = g; c.fillRect(sx - 110, sy - 110, 220, 220); c.fillStyle = `rgba(255,240,196,${.12 + .88 * dim})`; c.beginPath(); c.arc(sx, sy, 21, 0, 7); c.fill(); }
-  else { const p = moonPhase(h.ts), k = Math.cos(2 * Math.PI * p), R = 15; c.save(); c.translate(sx, sy); if ((p > .5) !== (S.place.lat < 0)) c.scale(-1, 1); c.fillStyle = `rgba(200,212,240,${.16 * dim + .04})`; c.beginPath(); c.arc(0, 0, R, 0, 7); c.fill(); c.fillStyle = `rgba(238,242,255,${.25 + .75 * dim})`; c.beginPath(); c.arc(0, 0, R, -Math.PI / 2, Math.PI / 2); c.ellipse(0, 0, Math.abs(k) * R, R, 0, Math.PI / 2, -Math.PI / 2, k > 0); c.fill(); c.restore(); }
-  // Bulutlar ve yağış, tahmin edilen saatlerin üzerinde
-  const step = Math.max(30, W / n);
-  for (let x = -step / 2, j = 0; x < W + step; x += step, j++) {
-    const X = Math.min(W - 1, Math.max(0, x)), q = val(X, 'cloud') / 100, lit = Math.min(1, Math.max(0, (val(X, 'elev') + 6) / 14)); if (q < .2) continue;
-    const col = mix(mix([52, 62, 84], [238, 243, 247], lit), mix([40, 48, 64], [150, 164, 176], lit), Math.max(0, q - .5)).map(Math.round), y = L + 14 + rand(j) * 26;
-    for (let b = 0; b < 4; b++) { const R = step * (.42 + rand(j * 4 + b) * .38), bx = x + (rand(j * 7 + b) - .5) * step * 1.3, by = y + (rand(j * 3 + b) - .5) * 16, g = c.createRadialGradient(bx, by, 0, bx, by, R); g.addColorStop(0, `rgba(${col},${q * .55})`); g.addColorStop(1, `rgba(${col},0)`); c.fillStyle = g; c.beginPath(); c.arc(bx, by, R, 0, 7); c.fill(); }
-  }
-  c.lineCap = 'round';
-  for (let s = 0; s < W * 1.1; s++) {
-    const x = rand(s + 3) * W, m = val(x, 'mm'), p = val(x, 'pop'); if (p < 30 || rand(s + 41) > Math.min(1, .1 + m * .45)) continue;
-    const y = L + 34 + rand(s + 17) * LH * .5, snow = val(x, 'snowy') > .5;
-    c.strokeStyle = c.fillStyle = `rgba(225,240,255,${.35 + p / 220})`; c.lineWidth = 1.3;
-    if (snow) { c.beginPath(); c.arc(x, y, 1.6, 0, 7); c.fill(); } else { c.beginPath(); c.moveTo(x, y); c.lineTo(x - 3.5, y + 11); c.stroke(); }
-  }
-}
-function drawRidge() {
-  const W = $('land').clientWidth, H = $('land').clientHeight, n = view.length - 1; if (n < 2) return;
-  const lo = Math.min(...view.map(r => r.lo)), hi = Math.max(...view.map(r => r.hi)), y = t => H * .8 - 34 - (t - lo) / Math.max(5, hi - lo) * (H * .8 - 34 - H * .4), x = i => i / n * W;
-  const curve = k => { let d = `M0 ${y(view[0][k])}`; for (let i = 1; i <= n; i++) { const mx = (x(i - 1) + x(i)) / 2; d += `C${mx} ${y(view[i - 1][k])} ${mx} ${y(view[i][k])} ${x(i)} ${y(view[i][k])}`; } return d; };
-  const every = W < 560 ? 4 : W < 900 ? 3 : 2, i = Math.min(S.i, n), sx = x(i); let t = '';
-  for (let j = every / 2 | 0; j <= n; j += every) if (x(j) > 20 && x(j) < W - 20) t += `<text class="tm" x="${x(j)}" y="${y(view[j].t) + 30}">${deg(view[j].t)}</text><text class="hr" x="${x(j)}" y="${H - 8}">${clock(view[j].ts)}</text>`;
-  $('ridge').innerHTML = `<path d="${curve('hi')}V${H}H0z" fill="var(--ground)" opacity=".38"/><path d="${curve('t')}V${H + 1}H0z" fill="var(--ground)"/>${t}<path d="M${sx} ${H * .1}V${y(view[i].t)}" stroke="#fff" stroke-width="2" opacity=".8"/><circle cx="${Math.min(W - 8, Math.max(8, sx))}" cy="${y(view[i].t)}" r="7" fill="var(--mark)" stroke="#fff" stroke-width="3"/>`;
+  if (o.key !== fitKey) { fitKey = o.key; $('person').innerHTML = person(o); }
+  $('person').setAttribute('aria-label', `Havaya göre giyinmiş karakter: ${listWords(o.items)}`);
+  $('wear').textContent = `${S.i ? `${$('when').textContent} için` : 'Şimdi'} çıkacaksanız: ${listWords(o.items)}.${o.windy ? ' Rüzgâr sert, savrulabilecek şeylere dikkat.' : ''}`;
 }
 
 /* ---------- Yazılar ---------- */
@@ -105,29 +71,44 @@ function story(d) {
   return s;
 }
 function readout() {
-  const h = view[S.i] ?? view[0], live = S.i === 0;
+  const h = view[S.i] ?? view[0], live = S.i === 0, day = S.d.daily.find(x => x.key === key(h.ts));
   $('when').textContent = live ? 'Şu an' : `${dayName(h.ts, true)} ${clock(h.ts)}`;
   $('temp').textContent = deg(h.t); $('cond').textContent = say(h.kind, h.day);
-  $('feels').textContent = `Hissedilen ${deg(h.feels)}` + (h.pop >= 15 ? `, yağış %${h.pop}` : '');
+  $('range').innerHTML = day ? `<b>En yüksek ${deg(Math.max(day.max, h.t))}</b> <b>En düşük ${deg(Math.min(day.min, h.t))}</b>` : '';
+  $('feels').textContent = `Hissedilen ${deg(h.feels)}`;
   $('scrub').value = S.i; $('scrub').setAttribute('aria-valuetext', `${$('when').textContent}, ${deg(h.t)}, ${say(h.kind, h.day)}`);
+  stage(h);
 }
-const hourCell = (r, i, a) => `<div class="hour${i && key(r.ts) !== key(a[i - 1].ts) ? ' new' : ''}"><p>${i && key(r.ts) !== key(a[i - 1].ts) ? esc(dayName(r.ts)) : clock(r.ts)}</p>${icon(r.kind, r.day)}<p class="t">${deg(r.t)}</p><p class="w">${r.pop >= 15 ? '%' + r.pop : ''}</p><p title="Rüzgâr, km/sa">${arrow(r.dir)}${r.wind === null ? '' : nf(r.wind)}</p></div>`;
+const rainText = r => r.pop >= 15 ? '%' + r.pop : '';
+const hourCell = (r, i, a) => { const first = i && key(r.ts) !== key(a[i - 1].ts); return `<div class="hour"><p${first ? ' class="day"' : ''}>${first ? esc(dayName(r.ts)) : clock(r.ts)}</p>${icon(r.kind, r.day)}<p class="t">${deg(r.t)}</p><p class="w">${rainText(r)}</p><p title="Rüzgâr, km/sa">${arrow(r.dir)}${r.wind === null ? '' : nf(r.wind)}</p></div>`; };
+function hours(list) { // simgeler, altında sıcaklık çizgisi, altında yağış olasılığı
+  const W = 62, lo = Math.min(...list.map(r => r.t)), hi = Math.max(...list.map(r => r.t)), y = t => 80 - (t - lo) / Math.max(4, hi - lo) * 48, x = i => W * (i + .5);
+  let d = `M${x(0)} ${y(list[0].t)}`; for (let i = 1; i < list.length; i++) { const m = (x(i - 1) + x(i)) / 2; d += `C${m} ${y(list[i - 1].t)} ${m} ${y(list[i].t)} ${x(i)} ${y(list[i].t)}`; }
+  return `<div class="strip">${list.map(hourCell).join('')}<svg width="${W * list.length}" height="96" aria-hidden="true"><defs><linearGradient id="lg" x2="0" y2="1"><stop stop-color="#ffd27a" stop-opacity=".4"/><stop offset="1" stop-color="#ffd27a" stop-opacity="0"/></linearGradient></defs><path d="${d}V96H${x(0)}z" fill="url(#lg)"/><path d="${d}" fill="none" stroke="var(--warm)" stroke-width="3"/>${list.map((r, i) => `<circle cx="${x(i)}" cy="${y(r.t)}" r="3.500" fill="#fff"/><text x="${x(i)}" y="${y(r.t) - 11}">${deg(r.t)}</text>`).join('')}</svg></div>`;
+}
+function rain(list) {
+  const sum = list.reduce((a, r) => a + r.mm, 0), top = Math.max(...list.map(r => r.mm)), at = list.findIndex(r => r.mm === top), scale = Math.max(1, top);
+  if (sum < 0.1) return '<h2>Saatlik yağış</h2><p>Önümüzdeki 24 saatte ölçülebilir yağış görünmüyor.</p>';
+  const mm = v => `${nf(v, v < 10 ? 1 : 0)} mm`;
+  return `<h2>Saatlik yağış</h2><p>24 saatte toplam ${mm(sum)}. En yoğun saat ${clock(list[at].ts)}.</p><div class="bars" role="img" aria-label="Saatlik yağış: ${list.filter(r => r.mm >= .1).map(r => `${clock(r.ts)} ${mm(r.mm)}`).join(', ')}">${list.map((r, i) => `<i style="height:${r.mm / scale * 100}%" title="${clock(r.ts)}: ${mm(r.mm)}, %${r.pop}">${i === at ? `<b>${mm(top)}</b>` : ''}</i>`).join('')}</div><div class="axis">${[0, 6, 12, 18].map(i => `<span>${list[i] ? clock(list[i].ts) : ''}</span>`).join('')}</div>`;
+}
 const tone = t => { const s = [[-10, '#6a7fd6'], [0, '#4f9bd9'], [10, '#3fae9f'], [18, '#d9b13b'], [27, '#ec8a2c'], [36, '#d8402a']]; let i = s.findIndex(x => x[0] > t); if (i < 0) return s.at(-1)[1]; if (!i) return s[0][1]; return rgb(mix(hex(s[i - 1][1]), hex(s[i][1]), (t - s[i - 1][0]) / (s[i][0] - s[i - 1][0]))); };
 function days(d) {
   const list = d.daily.filter(x => x.key >= key(now())).slice(0, 10); if (!list.length) return '';
-  const lo = Math.min(...list.map(x => x.minLo)), hi = Math.max(...list.map(x => x.maxHi)), p = t => (t - lo) / (hi - lo) * 100;
+  const lo = Math.min(...list.map(x => x.min)), hi = Math.max(...list.map(x => x.max), lo + 1), p = t => (t - lo) / (hi - lo) * 100;
   return list.map(x => {
     const mid = x.rows.find(r => r.elev === Math.max(...x.rows.map(q => q.elev))), s = sunTimes(x.ts, x.ts + 86400, S.place.lat, S.place.lon), water = x.snowCm >= 1 ? `${nf(x.snowCm)} cm kar` : x.mm >= 0.5 ? `${nf(x.mm)} mm` : '';
     const f = [s.rise && s.set ? `Gün doğumu ${clock(s.rise)}, gün batımı ${clock(s.set)}.` : '', `En sert rüzgâr hamlesi ${nf(x.gust)} km/sa.`, x.uv >= 1 ? `UV en çok ${nf(x.uv)}.` : '', `En yüksek sıcaklık büyük olasılıkla ${deg(x.maxLo)} ile ${deg(x.maxHi)} arasında.`].filter(Boolean).join(' ');
-    return `<details data-k="${x.key}"><summary><span><b>${esc(dayName(x.ts, true))}</b><small>${fmt(mid.ts, { day: 'numeric', month: 'long' })}</small></span>${icon(x.kind)}<span class="wet">${x.pop >= 15 ? `%${x.pop} ${water ? `<span>${water}</span>` : ''}` : ''}</span><span class="n">${deg(x.min)}</span><span class="track"><u style="left:${p(x.minLo)}%;width:${p(x.maxHi) - p(x.minLo)}%"></u><i style="left:${p(x.min)}%;width:${Math.max(3, p(x.max) - p(x.min))}%;background:linear-gradient(90deg,${tone(x.min)},${tone(x.max)})"></i></span><span class="n x">${deg(x.max)}</span></summary><div class="open"><p>${f}</p><div class="eight">${x.rows.filter((_, i) => i % 3 === 0).slice(0, 8).map(r => hourCell(r, 0, [])).join('')}</div></div></details>`;
+    return `<details data-k="${x.key}"><summary><span><b>${esc(dayName(x.ts, true))}</b><small>${fmt(mid.ts, { day: 'numeric', month: 'long' })}</small></span><span class="wet">${x.pop >= 15 ? `%${x.pop}${water ? `<span>${water}</span>` : ''}` : ''}</span>${icon(x.kind)}<span class="n">${deg(x.min)}</span><span class="track"><i style="left:${p(x.min)}%;width:${Math.max(3, p(x.max) - p(x.min))}%;background:linear-gradient(90deg,${tone(x.min)},${tone(x.max)})"></i></span><span class="n x">${deg(x.max)}</span></summary><div class="open"><p>${f}</p><div class="eight">${x.rows.filter((_, i) => i % 3 === 0).slice(0, 8).map(r => hourCell(r, 0, [])).join('')}</div></div></details>`;
   }).join('');
 }
 function trust(d) {
+  const o = d.ob, ob = o && now() - o.ts < 2 * HOUR && d.transfer > .1 ? `<p class="ob">${esc(d.station.name)} istasyonu ${clock(o.ts)} ölçümü: ${deg(o.t)}${o.snow ? ', kar yağıyor' : o.rain ? ', yağmur yağıyor' : ''}</p>` : '';
   if (d.pending) return `<h2>Tahminin ne kadar tuttuğu ölçülüyor</h2><p>En yakın istasyonun son 45 günlük ölçümleri, o günler için verilmiş tahminlerle karşılaştırılıyor.</p>`;
   const t = d.cal?.tests?.find(x => x.lead === S.lead) ?? d.cal?.tests?.[0];
-  if (!t) return `<h2>Bu yer için isabet ölçülemedi</h2><p>${d.source === 'metno' ? 'Ana kaynak yanıt vermediği için tahmin yalnızca Norveç Meteoroloji Enstitüsü’nden geliyor.' : `Yakında yeterli ölçüm veren bir istasyon yok ya da geçmiş tahminler şu an alınamıyor. Tahmin ${d.count} modelin ağırlıklı ortalaması${d.ob && d.transfer > .1 ? '; ilk saatler yakındaki istasyonun son ölçümüyle düzeltildi' : ''}.`}</p>`;
+  if (!t) return `<h2>Bu yer için isabet ölçülemedi</h2>${ob}<p>${d.source === 'metno' ? 'Ana kaynak yanıt vermediği için tahmin yalnızca Norveç Meteoroloji Enstitüsü’nden geliyor.' : `Yakında yeterli ölçüm veren bir istasyon yok ya da geçmiş tahminler şu an alınamıyor. Tahmin ${d.count} modelin ağırlıklı ortalaması${d.ob && d.transfer > .1 ? '; ilk saatler yakındaki istasyonun son ölçümüyle düzeltildi' : ''}.`}</p>`;
   const rows = [['Bu uygulama', t.mae, 1], ...Object.entries(t.models).map(([id, e]) => [MODELS.find(m => m.id === id)?.name ?? id, e, 0]).sort((a, b) => a[1] - b[1])], top = Math.max(...rows.map(r => r[1])), st = d.cal.station;
-  return `<div class="two"><div><h2>Tahmin geçmişte ne kadar tuttu?</h2><p class="err1">${delta(t.mae)}</p><p>${t.lead} gün önceden verilen sıcaklık tahmini, gerçekleşen değerden ortalama bu kadar saptı. Saatlerin %${nf(t.within2 * 100)} kadarında hata ${delta(2, S.f ? 1 : 0)} ya da daha azdı.</p><p>Karşılaştırma ${esc(st.name)} istasyonunun ölçümleriyle yapıldı (${nf(st.km)} km uzakta, ${nf(t.n)} saat).${st.km > 25 || d.transfer < .55 ? ' İstasyon uzakta ya da farklı yükseklikte olduğundan bulunduğunuz yerdeki hata daha yüksek olabilir.' : ''}</p></div><div><div class="tabs" role="group" aria-label="Kaç gün önceden">${d.cal.tests.map(x => `<button type="button" data-lead="${x.lead}" aria-pressed="${x === t}">${x.lead} gün önceden</button>`).join('')}</div>${rows.map(([n, e, u]) => `<div class="err2${u ? ' us' : ''}"><span>${n}</span><i style="width:${e / top * 100}%"></i><span>${delta(e)}</span></div>`).join('')}<small>Ortalama sıcaklık hatası; kısa çubuk daha iyi. Her tahmin yalnızca o gün elde olan ölçümlerle yeniden hesaplandı, sonradan bilinen hiçbir şey kullanılmadı.</small></div></div>`;
+  return `<h2>Tahmin geçmişte ne kadar tuttu?</h2>${ob}<p class="err1">${delta(t.mae)}</p><p>${t.lead} gün önceden verilen sıcaklık tahmininin ortalama hatası. Saatlerin %${nf(t.within2 * 100)} kadarında hata ${delta(2, S.f ? 1 : 0)} ya da daha azdı.</p><div class="tabs" role="group" aria-label="Kaç gün önceden">${d.cal.tests.map(x => `<button type="button" data-lead="${x.lead}" aria-pressed="${x === t}">${x.lead} gün</button>`).join('')}</div>${rows.map(([n, e, u]) => `<div class="err2${u ? ' us' : ''}"><span>${n}</span><i style="width:${e / top * 100}%"></i><span>${delta(e)}</span></div>`).join('')}<small>Kısa çubuk daha iyi. ${esc(st.name)} istasyonunun ${nf(t.n)} saatlik ölçümüyle, yalnızca o gün bilinenler kullanılarak hesaplandı (${nf(st.km)} km uzakta).${st.km > 25 || d.transfer < .55 ? ' İstasyon uzak ya da farklı yükseklikte; bulunduğunuz yerde hata daha yüksek olabilir.' : ''}</small>`;
 }
 const AQI = v => v <= 20 ? 'İyi' : v <= 40 ? 'Makul' : v <= 60 ? 'Orta' : v <= 80 ? 'Kötü' : v <= 100 ? 'Çok kötü' : 'Aşırı kötü';
 function facts(d) {
@@ -154,8 +135,8 @@ function alertText(w) {
 /* ---------- Çizim ---------- */
 function status() {
   const d = S.d; if (!d) return;
-  const m = Math.round((now() - d.at) / 60), age = m < 1 ? 'az önce' : m < 90 ? `${m} dakika önce` : `${Math.round(m / 60)} saat önce`, o = d.ob;
-  $('status').innerHTML = (d.stale ? `<span class="bad">Bağlantı kurulamadı. ${age} alınan tahmini görüyorsunuz.</span>` : `Tahmin ${age} güncellendi.${o && now() - o.ts < 2 * HOUR && d.transfer > .1 ? ` ${esc(d.station.name)} istasyonu ${clock(o.ts)} ölçümü: ${deg(o.t)}${o.snow ? ', kar yağıyor' : o.rain ? ', yağmur yağıyor' : ''}.` : ''}`) + ' <button type="button" id="again">Yenile</button>';
+  const h = Math.round((now() - d.at) / HOUR), t = clock(d.at) + (h >= 12 ? ` (${h} saat önce)` : '');
+  $('status').innerHTML = (d.stale ? `<span class="bad">Bağlantı kurulamadı. Gördüğünüz tahmin saat ${t} verisi.</span>` : `Saat ${t} güncellendi`) + ' <button type="button" id="again">Yenile</button>';
 }
 function render() {
   const d = S.d; $('hero').classList.remove('wait');
@@ -163,9 +144,9 @@ function render() {
   view = all.slice(s, s + 25);
   if (b) { const a = view[0], n = { ...a }; for (const k of ['t', 'lo', 'hi', 'feels', 'rh', 'dew', 'press', 'wind', 'gust', 'cloud', 'elev']) if (a[k] !== null && b[k] !== null) n[k] = a[k] + (b[k] - a[k]) * f; view[0] = n; }
   S.i = Math.min(S.i, view.length - 1); $('scrub').max = view.length - 1;
-  $('story').textContent = story(d); readout(); drawSky(); drawRidge(); status();
+  $('story').textContent = story(d); readout(); status();
   const w = warnings(all, now()); $('alerts').innerHTML = w.length ? w.map(x => { const [t, p] = alertText(x); return `<p class="${x.severe ? 'severe' : ''}"><b>${t}</b>${p}</p>`; }).join('') + '<small>Bu uyarılar tahminden hesaplanır, resmî değildir. Resmî uyarılar için <a href="https://www.mgm.gov.tr/meteouyari/turkiye.aspx" rel="noopener" target="_blank">MeteoUyarı</a> sayfasına bakın.</small>' : '';
-  $('hourlist').innerHTML = all.slice(s, s + 49).map(hourCell).join('');
+  const left = $('hourlist').scrollLeft; $('hourlist').innerHTML = hours([view[0], ...all.slice(s + 1, s + 49)]); $('hourlist').scrollLeft = left; $('rain').innerHTML = rain(all.slice(s, s + 24));
   const open = [...document.querySelectorAll('details[open]')].map(e => e.dataset.k);
   $('daylist').innerHTML = days(d); for (const e of document.querySelectorAll('details')) e.open = open.includes(e.dataset.k);
   $('trust').innerHTML = trust(d); $('facts').innerHTML = facts(d);
@@ -180,7 +161,7 @@ function chrome() {
 async function go(p, { force = false, quiet = false } = {}) {
   const run = ++S.run, moved = !same(p, S.place) || !S.d;
   S.place = p; store.set('place', p); chrome();
-  if (moved) { S.i = 0; $('hero').classList.add('wait'); $('status').textContent = 'Tahmin alınıyor…'; for (const id of ['alerts', 'hourlist', 'daylist', 'trust', 'facts']) $(id).innerHTML = ''; $('story').textContent = ''; $('temp').textContent = '–'; $('cond').textContent = $('feels').textContent = $('when').textContent = ''; view = []; S.d = null; $('ridge').innerHTML = ''; }
+  if (moved) { S.i = 0; $('hero').classList.add('wait'); $('status').textContent = 'Tahmin alınıyor…'; for (const id of ['alerts', 'hourlist', 'rain', 'daylist', 'trust', 'facts', 'range']) $(id).innerHTML = ''; $('story').textContent = $('wear').textContent = ''; $('temp').textContent = '–'; $('cond').textContent = $('feels').textContent = $('when').textContent = ''; view = []; S.d = null; }
   else if (!quiet) $('status').textContent = 'Yenileniyor…';
   try { await load(p, { force, onUpdate: d => { if (run !== S.run) return; S.d = d; render(); } }); }
   catch (e) {
@@ -220,13 +201,13 @@ $('locate').addEventListener('click', () => {
 $('unit').addEventListener('click', () => { S.f = !S.f; store.set('unit', S.f ? 'F' : 'C'); chrome(); if (S.d) render(); });
 $('save').addEventListener('click', () => { const p = S.place; S.saved = S.saved.some(x => same(x, p)) ? S.saved.filter(x => !same(x, p)) : [...S.saved, p]; store.set('saved', S.saved); chrome(); });
 $('saved').addEventListener('click', e => { const b = e.target.closest('button'); if (b) go(S.saved[+b.dataset.i]); });
-$('scrub').addEventListener('input', e => { S.i = +e.target.value; if (view.length) { readout(); drawSky(); drawRidge(); } });
+$('scrub').addEventListener('input', e => { S.i = +e.target.value; if (view.length) readout(); });
 $('status').addEventListener('click', e => { if (e.target.id === 'again') go(S.place, { force: true }); });
 $('trust').addEventListener('click', e => { const b = e.target.closest('[data-lead]'); if (b) { S.lead = +b.dataset.lead; $('trust').innerHTML = trust(S.d); $('trust').querySelector(`[data-lead="${S.lead}"]`)?.focus(); } });
 const refresh = () => { if (document.visibilityState === 'visible' && (!S.d || S.d.stale || now() - S.d.at > (S.d.source === 'metno' ? 300 : 900))) go(S.place, { quiet: true }); };
 document.addEventListener('visibilitychange', refresh); addEventListener('online', refresh); setInterval(refresh, 60000);
 setInterval(() => { if (S.d && S.i === 0 && document.visibilityState === 'visible') render(); }, 300000);
-const ro = new ResizeObserver(() => { if (view.length) { drawSky(); drawRidge(); } }); ro.observe($('hero'));
-document.fonts?.ready.then(() => { if (view.length) drawRidge(); });
+// Sahne ekrandan çıkınca animasyonlar durur: pil ve akıcılık için.
+new IntersectionObserver(e => document.body.classList.toggle('calm', !e[0].isIntersecting), { rootMargin: '-120px' }).observe($('hero'));
 if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
 go(S.place);
