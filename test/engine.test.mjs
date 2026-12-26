@@ -1,0 +1,85 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import * as E from '../src/engine.js';
+import * as A from '../src/api.js';
+const H = 3600, T0 = Math.floor(Date.UTC(2026, 5, 1) / 1000);
+let seed = 7; const rnd = () => (seed = seed * 16807 % 2147483647) / 2147483647, gauss = () => Math.sqrt(-2 * Math.log(rnd())) * Math.cos(6.283 * rnd());
+function world(days, bias, sd) {
+  const time = [], obs = new Map(), models = {};
+  for (let i = 0; i < days * 24; i++) { const ts = T0 + i * H; time.push(ts); obs.set(ts, { t: 20 + 6 * Math.sin((i % 24 - 9) / 24 * 6.283), wind: 10 }); }
+  for (const id in bias) { models[id] = {}; for (const L of E.LEADS) models[id]['t' + L] = time.map(ts => obs.get(ts).t + bias[id](ts / H % 24) + gauss() * sd[id]); }
+  return { prev: { time, models }, obs, now: time.at(-1) };
+}
+const w = world(45, { ecmwf_ifs025: () => 2, icon_seamless: h => h > 12 ? -3 : 1, gfs_seamless: () => 0 }, { ecmwf_ifs025: .8, icon_seamless: 1, gfs_seamless: 2.5 });
+
+test('sapma öğrenilir ve ağırlık iyi modele kayar', () => {
+  const s = E.learn(w.prev, w.obs, w.now).t[1];
+  assert.ok(Math.abs(s.ecmwf_ifs025.bias[6] - 2) < .5); assert.ok(s.icon_seamless.bias[18] < -2);
+  assert.ok(s.gfs_seamless.mse > 3 * s.ecmwf_ifs025.mse);
+});
+test('geriye dönük sınama her tek modelden iyi', () => { const b = E.backtest(w.prev, w.obs, 1); assert.ok(b.mae < Math.min(...Object.values(b.models)), JSON.stringify(b)); });
+test('geriye dönük sınama geleceği görmez', () => {
+  const pairs = E.pairUp(w.prev, w.obs, 1).ecmwf_ifs025, cut = T0 + 20 * 86400, a = E.fitModel(pairs, cut), b = E.fitModel(pairs.map(p => p.ts > cut ? { ...p, e: 99 } : p), cut);
+  assert.deepEqual(a, b);
+});
+test('bozuk model harmandan atılır, eksik model sorun çıkarmaz', () => {
+  const b = E.blend({ ecmwf_ifs025: 20, icon_seamless: 20.5, gfs_seamless: 19.5, gem_seamless: 45, jma_seamless: null }, null, 0, 0);
+  assert.ok(Math.abs(b.v - 20) < .6); assert.equal(b.w.gem_seamless, undefined); assert.equal(E.blend({ a: null }, null, 0), null);
+});
+test('gün doğumu: İstanbul 21 Haziran 05:32, 20:39', () => {
+  const d = Date.UTC(2026, 5, 20, 21) / 1000, s = E.sunTimes(d, d + 86400, 41.01, 28.98), m = t => (t - d) / 60;
+  assert.ok(Math.abs(m(s.rise) - 332) < 4, m(s.rise)); assert.ok(Math.abs(m(s.set) - 1239) < 4, m(s.set));
+});
+const mk = (over = {}) => { const time = [...Array(72)].map((_, i) => T0 + i * H), f = v => time.map(() => v); return { time, elev: 0, models: { ecmwf_ifs025: { t: f(20), rh: f(50), mm: f(0), cloud: f(10), wind: f(10), dir: f(350), code: f(0), ...over }, icon_seamless: { t: f(22), rh: f(50), mm: f(0), cloud: f(10), wind: f(10), dir: f(10), code: f(0) } } }; };
+test('rüzgâr yönü 350 ve 10 derecenin ortası kuzeydir', () => { const r = E.buildHourly(mk(), { lat: 41, lon: 29, now: T0 })[0]; assert.ok(Math.min(r.dir, 360 - r.dir) < 5); assert.ok(r.pop < 5); assert.equal(r.kind, 'clear'); });
+test('menzili biten model basamak yapmaz', () => {
+  const fc = mk(); fc.models.icon_seamless.t = fc.models.icon_seamless.t.map((v, i) => i < 48 ? 28 : null);
+  const r = E.buildHourly(fc, { lat: 41, lon: 29, now: T0 }); for (let i = 1; i < r.length; i++) assert.ok(Math.abs(r[i].t - r[i - 1].t) < .8, i);
+});
+test('anlık ölçüm düzeltmesi söner', () => { const r = E.buildHourly(mk(), { lat: 41, lon: 29, now: T0 + H }), n = E.nudge(r, { ts: T0 + H, t: r[1].t + 3 }, T0 + H, 1); assert.ok(Math.abs(n[1].t - r[1].t - 3) < .01); assert.ok(n[40].t - r[40].t < .01); });
+test('METAR: eksik değer, 20/50 raporları saat başına çevrilir', () => {
+  const l = A.parseObs('station,valid,tmpc,relh,sknt,gust,drct,mslp,wxcodes\nLTFM,2026-06-01 00:50,10.00,M,10,M,350,1015,-RA\nLTFM,2026-06-01 01:20,13.00,80,M,M,M,M,M\n');
+  assert.equal(l.length, 2); assert.equal(l[0].rh, null); assert.ok(Math.abs(l[0].wind - 18.52) < .01); assert.ok(Math.abs(A.hourlyObs(l).get(T0 + H).t - 11) < 1e-9);
+});
+test('MET Norway yanıtı saatlik diziye çevrilir', () => {
+  const e = (h, x) => ({ time: new Date((T0 + h * H) * 1000).toISOString(), data: { instant: { details: { air_temperature: 10 + h, relative_humidity: 50, wind_speed: 5, wind_from_direction: 90, cloud_area_fraction: 50, air_pressure_at_sea_level: 1010 } }, ...x } });
+  const p = A.parseMetNo({ geometry: { coordinates: [29, 41, 30] }, properties: { timeseries: [e(0, { next_1_hours: { summary: { symbol_code: 'rain' }, details: { precipitation_amount: 1 } } }), e(1, { next_6_hours: { summary: { symbol_code: 'rain' }, details: { precipitation_amount: 6 } } }), e(7, {})] } });
+  assert.equal(p.time.length, 8); assert.equal(p.models.metno.t[4], 14); assert.deepEqual(p.models.metno.mm.slice(1), [1, 1, 1, 1, 1, 1, 1]);
+});
+test('sunucu hatasında yeniden dener, 400 hatasında denemez', async () => {
+  let n = 0; globalThis.fetch = async () => ++n < 3 ? { ok: false, status: 503 } : { ok: true, json: async () => 1 }; assert.equal(await A.request('x'), 1); assert.equal(n, 3);
+  n = 0; globalThis.fetch = async () => (n++, { ok: false, status: 400 }); await assert.rejects(A.request('x')); assert.equal(n, 1);
+});
+test('yağış olasılığı oy sayısıyla artar, geçmiş yağmur bugüne yazılmaz', () => {
+  const fc = mk(), rain = fc.time.map((_, i) => i < 7 ? 3 : 0); fc.models.gfs_seamless = structuredClone(fc.models.icon_seamless);
+  fc.models.icon_seamless.mm = rain; const one = E.buildHourly(fc, { lat: 41, lon: 29, now: T0 })[3].pop; fc.models.ecmwf_ifs025.mm = fc.models.gfs_seamless.mm = rain;
+  const all = E.buildHourly(fc, { lat: 41, lon: 29, now: T0 })[3]; assert.ok(all.pop > 75 && all.pop > one + 30); assert.equal(all.kind, 'rain');
+  const key = ts => new Date(ts * 1000).toISOString().slice(0, 10), rows = E.buildHourly(fc, { lat: 41, lon: 29, now: T0 + 12 * H });
+  assert.ok(E.buildDaily(rows, fc, key, T0)[0].pop > 90); assert.ok(E.buildDaily(rows, fc, key, T0 + 12 * H)[0].pop < 20);
+});
+test('ortak hatalı modeller birlikte tek model kadar sayılır, ağırlıklar toplamı 1', () => {
+  const c = { a: { a: 1, b: 1, c: 0 }, b: { a: 1, b: 1, c: 0 }, c: { a: 0, b: 0, c: 1 } }, f = Object.fromEntries('abc'.split('').map(i => [i, { mse: 1, cov: c[i], bias: [] }])), w = E.weights(f, ['a', 'b', 'c']);
+  assert.ok(w.c > w.a); assert.ok(Math.abs(w.a + w.b + w.c - 1) < 1e-9); assert.ok(Object.values(w).every(x => x >= 0));
+});
+test('istasyonda yağmur varsa ilk saatlerin olasılığı artar, sonra etkisi biter', () => {
+  const r = E.buildHourly(mk(), { lat: 41, lon: 29, now: T0 + H }), wet = E.nudge(r, { ts: T0 + H, t: r[1].t, rain: true, snow: false }, T0 + H, 1), dry = E.nudge(r, { ts: T0 + H, t: r[1].t, rain: false }, T0 + H, 1);
+  assert.ok(wet[2].pop > r[2].pop + 10 && dry[2].pop <= r[2].pop); assert.equal(wet[20].pop, r[20].pop);
+});
+test('yer listesi ve istasyonlar tutarlı', async () => {
+  const { PROVINCES, DISTRICTS } = await import('../src/places.js'); assert.equal(PROVINCES.length, 81); assert.equal(DISTRICTS.length, 39);
+  for (const p of [...PROVINCES, ...DISTRICTS]) assert.ok(p.lat > 35.8 && p.lat < 42.2 && p.lon > 25.6 && p.lon < 45, p.name);
+  for (const d of DISTRICTS) assert.ok(A.distance(d.lat, d.lon, 41.01, 28.98) < 75, d.name);
+  const n = A.nearStations(40.99, 29.03); assert.ok(n.length && n[0].km < 40);
+});
+test('yağış doğru saate yazılır: 14-15 arası yağmur 14:00 satırında', () => {
+  const fc = mk(), rain = fc.time.map((_, i) => i === 15 ? 3 : 0); fc.models.gfs_seamless = structuredClone(fc.models.icon_seamless); for (const id in fc.models) fc.models[id].mm = rain;
+  const r = E.buildHourly(fc, { lat: 41, lon: 29, now: T0 }); assert.ok(r[14].mm > 2 && r[15].mm < .01);
+});
+test('yakın istasyon yağış bildiriyorsa şu an yağışlı görünür', () => {
+  const now = T0 + 5 * H + 1500, r = E.nudge(E.buildHourly(mk(), { lat: 41, lon: 29, now }), { ts: T0 + 5 * H + 1200, t: 20, rain: true, snow: false }, now, .8);
+  assert.equal(r[5].kind, 'drizzle'); assert.notEqual(r[9].kind, 'drizzle');
+});
+test('yedek kaynak günün ortasında başlasa da bugün listede', () => {
+  const fc = mk(), cut = 15; fc.time = fc.time.slice(cut); for (const m of Object.values(fc.models)) for (const k in m) m[k] = m[k].slice(cut);
+  const key = ts => new Date(ts * 1000).toISOString().slice(0, 10), d = E.buildDaily(E.buildHourly(fc, { lat: 41, lon: 29, now: T0 + cut * H }), fc, key, T0 + cut * H); assert.equal(d[0].key, key(T0));
+});

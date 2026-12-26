@@ -1,0 +1,45 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Hava Durumu</title>
+<meta name="description" content="Yedi meteoroloji merkezinin tahminini birleştiren, en yakın istasyona göre düzelten hava durumu.">
+<meta name="theme-color" content="#1f5688">
+<!--PWA-->
+<style>/*CSS*/</style>
+</head>
+<body>
+<header id="hero">
+  <canvas id="sky" aria-hidden="true"></canvas>
+  <div class="bar">
+    <form id="search" role="search">
+      <label class="vh" for="q">Şehir ya da ilçe ara</label>
+      <input id="q" type="search" placeholder="Şehir ya da ilçe ara" autocomplete="off" enterkeyhint="search" role="combobox" aria-expanded="false" aria-controls="found" aria-autocomplete="list">
+      <ul id="found" role="listbox" aria-label="Arama sonuçları" hidden></ul>
+    </form>
+    <button id="locate" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 3 3 10.5l7.5 3L13.5 21z"/></svg><span>Konumum</span></button>
+    <button id="unit" type="button" aria-label="Sıcaklık birimini değiştir"></button>
+  </div>
+  <nav id="saved" aria-label="Kayıtlı yerler"></nav>
+  <div id="read">
+    <div class="where"><h1 id="name"></h1><button id="save" type="button" aria-pressed="false"></button></div>
+    <p id="when"></p>
+    <div class="big"><span id="temp"></span><div><p id="cond"></p><p id="feels"></p></div></div>
+    <p id="story"></p>
+  </div>
+  <div id="land"><svg id="ridge" aria-hidden="true"></svg>
+    <input id="scrub" type="range" min="0" max="24" value="0" aria-label="Önümüzdeki 24 saatte saat seç"></div>
+</header>
+<main>
+  <div id="status" role="status"></div>
+  <section id="alerts" aria-label="Dikkat edilecekler"></section>
+  <section id="hours"><h2>Saat saat</h2><div class="scroll" id="hourlist" tabindex="0" aria-label="48 saatlik tahmin, yana kaydırılabilir"></div></section>
+  <section id="days"><h2>Önümüzdeki günler</h2><div id="daylist"></div></section>
+  <section id="trust"></section>
+  <section id="more"><h2>Şu anki ayrıntılar</h2><dl id="facts"></dl></section>
+  <footer id="foot"></footer>
+</main>
+<script type="module">/*JS*/</script>
+</body>
+</html>
