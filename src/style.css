@@ -88,7 +88,7 @@ main{max-width:1112px;margin:auto;padding:0 16px max(40px,env(safe-area-inset-bo
 h2{font-size:19px;line-height:1.25;font-weight:650;margin-bottom:12px}
 #story{font-size:20px;line-height:1.35}#wear{margin-top:8px;color:var(--soft)}
 #alerts{display:grid;gap:8px;margin-top:14px}#alerts:empty{display:none}
-#alerts p{background:#ffb84a38;border-radius:14px;padding:10px 14px}#alerts .severe{background:#b3260e}#alerts b{display:block}#alerts small{font-size:14px;color:var(--soft)}
+#alerts p{background:#ffb84a38;border-radius:14px;padding:10px 14px}#alerts .severe{background:#b3260e}#alerts b{display:block}#alerts small,#official{font-size:14px;color:var(--soft)}#official{margin-top:10px}
 .scroll{overflow-x:auto;margin-inline:-20px;padding:0 14px 6px;scrollbar-width:thin;scrollbar-color:#ffffff50 transparent}
 .strip{display:flex;position:relative;width:max-content}.strip>svg{position:absolute;left:0;top:78px;pointer-events:none}.strip text{fill:#fff;font:650 17px 'Sofia Sans Variable',system-ui,sans-serif;text-anchor:middle}
 .hour{flex:none;width:62px;text-align:center;font-size:15px}.hour p{white-space:nowrap;color:var(--soft)}.hour .day{color:#fff;font-weight:700}.strip .t{height:96px;visibility:hidden}

@@ -133,6 +133,17 @@ function alertText(w) {
 }
 
 /* ---------- Çizim ---------- */
+// "Uyarı yok" yalnızca bakılabilen veri için söylenir; eksik ya da eski veri açıkça yazılır.
+function alerts() {
+  const d = S.d; if (!d) return;
+  const t = now(), w = warnings(d.hourly, t), next = d.hourly.filter(r => r.ts >= t && r.ts < t + 48 * HOUR), noGust = next.filter(r => r.gust === null).length > next.length / 4, notes = [];
+  if (d.stale) notes.push('Bu tahmin güncel değil; yeni çıkan tehlikeler burada görünmeyebilir.');
+  if (noGust) notes.push('Şu an rüzgâr hamlesi verisi eksik; kuvvetli rüzgâr uyarısı hesaplanamıyor.');
+  if (w.length) notes.push('Yukarıdaki uyarıları uygulama tahminden hesaplar, resmî değildir.');
+  else if (!notes.length) notes.push('Uygulamanın tahmininde önümüzdeki 48 saat için uyarı gerektiren bir durum görünmüyor. Bu, resmî uyarı olmadığı anlamına gelmez.');
+  $('alerts').innerHTML = w.map(x => { const [a, p] = alertText(x); return `<p class="${x.severe ? 'severe' : ''}"><b>${a}</b>${p}</p>`; }).join('') + notes.map(n => `<small>${n}</small>`).join('');
+  $('official').querySelector('span').hidden = d.place.tz !== 'Europe/Istanbul';
+}
 function status() {
   const d = S.d; if (!d) return;
   const h = Math.round((now() - d.at) / HOUR), t = clock(d.at) + (h >= 12 ? ` (${h} saat önce)` : '');
@@ -145,7 +156,7 @@ function render() {
   if (b) { const a = view[0], n = { ...a }; for (const k of ['t', 'lo', 'hi', 'feels', 'rh', 'dew', 'press', 'wind', 'gust', 'cloud', 'elev']) if (a[k] !== null && b[k] !== null) n[k] = a[k] + (b[k] - a[k]) * f; view[0] = n; }
   S.i = Math.min(S.i, view.length - 1); $('scrub').max = view.length - 1;
   $('story').textContent = story(d); readout(); status();
-  const w = warnings(all, now()); $('alerts').innerHTML = w.length ? w.map(x => { const [t, p] = alertText(x); return `<p class="${x.severe ? 'severe' : ''}"><b>${t}</b>${p}</p>`; }).join('') + '<small>Bu uyarılar tahminden hesaplanır, resmî değildir. Resmî uyarılar için <a href="https://www.mgm.gov.tr/meteouyari/turkiye.aspx" rel="noopener" target="_blank">MeteoUyarı</a> sayfasına bakın.</small>' : '';
+  alerts();
   const left = $('hourlist').scrollLeft; $('hourlist').innerHTML = hours([view[0], ...all.slice(s + 1, s + 49)]); $('hourlist').scrollLeft = left; $('rain').innerHTML = rain(all.slice(s, s + 24));
   const open = [...document.querySelectorAll('details[open]')].map(e => e.dataset.k);
   $('daylist').innerHTML = days(d); for (const e of document.querySelectorAll('details')) e.open = open.includes(e.dataset.k);
@@ -166,7 +177,7 @@ async function go(p, { force = false, quiet = false } = {}) {
   try { await load(p, { force, onUpdate: d => { if (run !== S.run) return; S.d = d; render(); } }); }
   catch (e) {
     if (run !== S.run) return; console.error(e); $('hero').classList.remove('wait');
-    if (S.d) { S.d.stale = true; status(); } else { $('status').innerHTML = `<span class="bad">${navigator.onLine === false ? 'İnternet bağlantısı yok.' : 'Hava durumu kaynaklarına ulaşılamadı.'}</span> Bağlantı gelince kendiliğinden yeniden denenecek. <button type="button" id="again">Şimdi dene</button>`; }
+    if (S.d) { S.d.stale = true; status(); alerts(); } else { $('status').innerHTML = `<span class="bad">${navigator.onLine === false ? 'İnternet bağlantısı yok.' : 'Hava durumu kaynaklarına ulaşılamadı.'}</span> Bağlantı gelince kendiliğinden yeniden denenecek. <button type="button" id="again">Şimdi dene</button>`; }
   }
 }
 
