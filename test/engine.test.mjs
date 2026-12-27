@@ -83,3 +83,9 @@ test('yedek kaynak günün ortasında başlasa da bugün listede', () => {
   const fc = mk(), cut = 15; fc.time = fc.time.slice(cut); for (const m of Object.values(fc.models)) for (const k in m) m[k] = m[k].slice(cut);
   const key = ts => new Date(ts * 1000).toISOString().slice(0, 10), d = E.buildDaily(E.buildHourly(fc, { lat: 41, lon: 29, now: T0 + cut * H }), fc, key, T0 + cut * H); assert.equal(d[0].key, key(T0));
 });
+test('kar: 0 derecede kar, 6 derecede yağmur; soğukta aynı oy daha yüksek olasılık', () => {
+  const at = (t, code) => { const fc = mk(); fc.models.gfs_seamless = structuredClone(fc.models.icon_seamless); for (const m of Object.values(fc.models)) { m.t = m.t.map(() => t); m.mm = m.mm.map(() => .5); m.code = m.code.map(() => code); } return E.buildHourly(fc, { lat: 41, lon: 29, now: T0 })[3]; };
+  assert.equal(at(0, 73).kind, 'snow'); assert.equal(at(-4, 61).kind, 'snow'); assert.equal(at(6, 73).kind, 'rain'); assert.ok(at(0, 73).pop > at(15, 61).pop);
+  // -3.83 + 2.86 + 1.60 * kök(0,5) + 1.2 * (0.43 + 1.67) = 2.68 -> %94
+  assert.equal(at(0, 73).pop, 94);
+});

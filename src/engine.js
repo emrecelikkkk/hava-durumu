@@ -22,11 +22,13 @@ export const TUNING = {
   nudgeHours: 5,    // anlık ölçüm düzeltmesinin sönme süresi
   minDays: 7,       // bundan az eşleşen gün varsa istasyondan öğrenilmez
 };
-// Yağış olasılığı: [sabit, saatte yağış veren modeller, bir saat önce/sonra verenler, karekök(ortalama mm)]
-const POP_HOUR = { 1: [-3.78, 3.52, 3.32, 1.07], 2: [-3.55, 2.88, 3.16, 1.45], 3: [-3.32, 2.50, 2.81, 1.59], 5: [-2.89, 2.00, 2.23, 1.35] };
-const POP_DAY = { 1: [-2.41, 3.13, 1.06], 2: [-2.36, 2.93, 1.11], 3: [-2.22, 2.78, 1.04], 5: [-1.77, 2.47, 0.67] };
+// Yağış olasılığı: [sabit, saatte yağış veren modeller, bir saat önce/sonra verenler, karekök(ortalama mm), soğuk, soğuk × oy]
+// Soğuk havada yağış daha uzun ve hafif sürer; aynı oy daha yüksek olasılık demektir (OLCUM.md).
+const POP_HOUR = { 1: [-3.83, 2.86, 3.41, 1.60, 0.43, 1.67], 2: [-3.64, 2.35, 3.21, 1.88, 0.38, 1.67], 3: [-3.42, 1.89, 2.92, 2.10, 0.38, 1.67], 5: [-2.98, 1.58, 2.28, 1.66, 0.37, 1.24] };
+const POP_DAY = { 1: [-2.61, 2.70, 1.40, 0.40, 1.67], 2: [-2.53, 2.75, 1.27, 0.35, 1.27], 3: [-2.38, 2.72, 1.08, 0.28, 1.31], 5: [-1.93, 2.43, 0.76, 0.26, 0.23] };
+const SNOW = [1.18, 1.84, -0.77]; // yağışın kar olma olasılığı: [sabit, kar diyen modeller, sıcaklık]
 // Bu olasılığın üstü "yağışlı" sayılır; eşikler, yağışlı saat sayısı gerçekle aynı çıksın diye seçildi.
-const WET = { 1: 40, 2: 35, 3: 31, 5: 25 };
+const WET = { 1: 35, 2: 33, 3: 30, 5: 25 };
 const LIMITS = {
   t: [-75, 60], rh: [0, 100], mm: [0, 200], snow: [0, 100], cloud: [0, 100], wind: [0, 300], gust: [0, 400],
   dir: [0, 360], press: [850, 1100], vis: [0, 1e6], uv: [0, 25], pp: [0, 100], code: [0, 99], cape: [0, 12000],
@@ -230,6 +232,7 @@ export function sunTimes(from, to, lat, lon) {
 export const moonPhase = ts => ((ts - 947182440) / DAY / 29.530588853 % 1 + 1) % 1; // 0 yeni ay, 0,5 dolunay
 
 const chance = (b, x) => 100 / (1 + Math.exp(-b.reduce((a, v, i) => a + v * x[i], 0)));
+const coldness = t => clamp((12 - t) / 10, 0, 1.5);
 const isSnow = c => (c >= 71 && c <= 77) || c === 85 || c === 86;
 const isIce = c => c === 56 || c === 57 || c === 66 || c === 67;
 
@@ -274,7 +277,7 @@ export function buildHourly(fc, { lat, lon, now, skill = null, transfer = 0, p =
     const vote = share('mm', v => v >= 0.1 ? 1 : 0), near = share('mm', (v, id) => { const a = fc.models[id].mm; return v < 0.1 && Math.max(a[i] ?? 0, a[i + 2] ?? 0) >= 0.1 ? 1 : 0; });
     const pps = Object.values(pick('pp')), pp = pps.length ? pps.reduce((a, b) => a + b, 0) / pps.length : null;
     // Üçten az model kaldıysa oylama anlamsızdır; merkezin kendi olasılığı varsa o kullanılır.
-    const formula = chance(POP_HOUR[lead], [1, vote ?? 0, near ?? 0, Math.sqrt(Math.min(mm ?? 0, 4))]);
+    const formula = chance(POP_HOUR[lead], [1, vote ?? 0, near ?? 0, Math.sqrt(Math.min(mm ?? 0, 4)), coldness(T.v), coldness(T.v) * (vote ?? 0)]);
     // Altıncı günden sonrası için formül sınanmadı; orada topluluk tahminlerinin olasılığıyla ortalanır.
     const pop = pp !== null && (vote === null || votes < 3) ? pp : pp !== null && ts - now > 6 * DAY ? (formula + pp) / 2 : vote === null ? 0 : formula;
     let dx = 0, dy = 0;
@@ -290,7 +293,7 @@ export function buildHourly(fc, { lat, lon, now, skill = null, transfer = 0, p =
     };
     let sn = 0, all = 0;
     for (const [id, c] of Object.entries(pick('code'))) if (c >= 51) { all += w(id); if (isSnow(c)) sn += w(id); }
-    row.snowy = all ? sn / all : 0;
+    row.snowy = all ? chance(SNOW, [1, sn / all, T.v]) / 100 : 0;
     rows.push(finish(row));
   }
   return rows;
@@ -350,7 +353,8 @@ export function buildDaily(rows, fc, dayKey, now = 0) {
       all += w; n++; sum += w * t; if (t >= 0.3) yes += w;
     }
     const peak = Math.max(...left.map(r => r.pop)), full = left.length >= 18 && n >= 3;
-    const pop = full ? Math.round(Math.max(peak, chance(POP_DAY[lead], [1, yes / all, Math.sqrt(Math.min(sum / all, 25))]))) : peak;
+    const cold = coldness(h.reduce((a, r) => a + r.t, 0) / h.length);
+    const pop = full ? Math.round(Math.max(peak, chance(POP_DAY[lead], [1, yes / all, Math.sqrt(Math.min(sum / all, 25)), cold, cold * yes / all]))) : peak;
     const lit = left.filter(r => r.day), wet = left.filter(r => RANK.indexOf(r.kind) >= 5), span = lit.length >= 3 ? lit : left;
     let kind;
     if (wet.length >= Math.min(2, left.length)) kind = wet.reduce((a, b) => RANK.indexOf(b.kind) > RANK.indexOf(a.kind) ? b : a).kind;

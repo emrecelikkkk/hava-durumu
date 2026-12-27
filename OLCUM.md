@@ -14,10 +14,34 @@ Ortalama mutlak sıcaklık hatası (°C, saatlik):
 Ayarlar istasyonların yarısında seçildi. Hiç görülmeyen öteki yarıda sonuç: 1 gün önceden 1,03 (ICON 1,28), 22 istasyonun 21'inde en iyi.
 Türkiye'deki 28 istasyonda: 1 gün 1,12, 3 gün 1,30, 5 gün 1,58.
 
-Saatlik yağış olasılığı (1 gün önceden, görülmeyen istasyonlar): Brier beceri puanı 0,31; modellerin ham oy oranı 0,16. "%18" denince %24, "%40" denince %36, "%61" denince %53, "%76" denince %72 yağış görüldü.
-İstasyonun o anki yağış bilgisi eklenince 1 saat sonrası için 0,48.
+## Kış (1-27 Aralık 2026)
+
+43 istasyon (27'si Türkiye'de), 27.457 saat, son 45 günden öğrenerek. Ortalama sıcaklık hatası (°C):
+
+| Kaç gün önceden | Bu uygulama | ICON | ECMWF | GFS | Her tek modelden iyi olduğu istasyon |
+|---|---|---|---|---|---|
+| 1 | 1,20 | 1,43 | 1,77 | 1,90 | 34 / 43 |
+| 2 | 1,28 | 1,48 | 1,83 | 1,98 | 33 / 43 |
+| 3 | 1,37 | 1,60 | 1,88 | 2,05 | 33 / 43 |
+| 5 | 1,73 | 2,00 | 2,14 | 2,40 | 31 / 43 |
+
+Türkiye'de 1 gün önceden 1,35. On farklı ayar denendi, hiçbiri belirgin iyileştirmedi; sıcaklık ayarları aynı kaldı.
+Son istasyon ölçümü eklenince 1 saat sonrasının hatası 1,20'den 0,55'e iniyor.
+
+## Yağış ve kar
+
+Formül, istasyonların yarısında (Eylül sonu - Aralık) uyduruldu, öteki yarısında sınandı. Brier beceri puanı, 1 gün önceden, saatlik (yüksek iyi):
+
+| | Aralık | Sonbahar |
+|---|---|---|
+| Eski formül | 0,38 | 0,31 |
+| Sıcaklığı da kullanan yeni formül | 0,44 | 0,34 |
+
+Aralıkta "%18" denince %25 (eskisinde %37), "%40" denince %45 (eskisinde %56), "%60" denince %61 (eskisinde %73) yağış görüldü.
+Kar mı yağmur mu: 9 derecenin altındaki 1.919 yağışlı saatte yakalanan karlı saat 519'dan 623'e çıktı, kaçan 170'ten 66'ya indi; yanlış kar 72'den 116'ya çıktı. Bu sınama modellerin kar suyu alanıyla yapıldı; uygulama aynı oyu hava durumu kodundan alır.
+Yayımlanan katsayılar bütün istasyonlarla yeniden uyduruldu.
 
 ## Sınırlar
-- Yalnızca sonbahar verisi. Kış ve yaz ölçülmedi; uygulama her yer için son 45 günden kendi ölçümünü yapıp gösterir.
+- Ocak-Ağustos arası ölçülmedi; uygulama her yer için son 45 günden kendi ölçümünü yapıp gösterir.
 - İstasyondan uzaklaştıkça ya da yükseklik farkı büyüdükçe düzeltme bilerek zayıflatılır; o noktadaki hata daha yüksek olabilir.
-- Rüzgâr, bulut, kar ve 5 günden ötesi bu çalışmada sınanmadı.
+- Rüzgâr, bulut, kar kalınlığı ve 5 günden ötesi bu çalışmada sınanmadı.
