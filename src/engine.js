@@ -241,7 +241,7 @@ export function condition(h) {
   const wet = h.pop >= (h.wetAt ?? 40);
   if (h.thunder >= 0.35 && wet) return 'thunder';
   if (wet) {
-    if (h.ice >= 0.4) return 'sleet';
+    if (h.ice >= 0.4 && h.t <= 1.5) return 'sleet';
     if (h.snowy >= 0.5) return 'snow';
     if (h.snowy >= 0.25 && h.t < 3) return 'sleet';
     return h.mm >= 4 ? 'heavy' : h.mm < 0.3 ? 'drizzle' : 'rain';
@@ -293,7 +293,8 @@ export function buildHourly(fc, { lat, lon, now, skill = null, transfer = 0, p =
     };
     let sn = 0, all = 0;
     for (const [id, c] of Object.entries(pick('code'))) if (c >= 51) { all += w(id); if (isSnow(c)) sn += w(id); }
-    row.snowy = all ? chance(SNOW, [1, sn / all, T.v]) / 100 : 0;
+    row.snowy = chance(SNOW, [1, all ? sn / all : 0.5, T.v]) / 100; // tür bildirilmemişse sıcaklık karar verir
+    if (plain('snow') === null && row.snowy >= 0.5) row.snowCm = row.mm * 0.7; // kaynak kar vermiyorsa: 1 mm su yaklaşık 0,7 cm kar
     rows.push(finish(row));
   }
   return rows;
@@ -357,12 +358,16 @@ export function buildDaily(rows, fc, dayKey, now = 0) {
     const pop = full ? Math.round(Math.max(peak, chance(POP_DAY[lead], [1, yes / all, Math.sqrt(Math.min(sum / all, 25)), cold, cold * yes / all]))) : peak;
     const lit = left.filter(r => r.day), wet = left.filter(r => RANK.indexOf(r.kind) >= 5), span = lit.length >= 3 ? lit : left;
     let kind;
-    if (wet.length >= Math.min(2, left.length)) kind = wet.reduce((a, b) => RANK.indexOf(b.kind) > RANK.indexOf(a.kind) ? b : a).kind;
+    if (wet.length >= Math.min(2, left.length)) {
+      kind = wet.reduce((a, b) => RANK.indexOf(b.kind) > RANK.indexOf(a.kind) ? b : a).kind;
+      if (kind === 'snow' && wet.filter(r => r.kind === 'snow').length < wet.length / 2) kind = 'sleet'; // yağışın çoğu yağmursa gün "karlı" sayılmaz
+    }
+    else if (pop >= 50) kind = condition({ ...left.reduce((a, b) => b.pop > a.pop ? b : a), wetAt: 0 }); // günün olasılığı yüksekse simge kuru kalmaz
     else { const c = span.reduce((a, b) => a + b.cloud, 0) / span.length, fog = span.filter(r => r.kind === 'fog').length > span.length / 2; kind = fog ? 'fog' : c >= 80 ? 'cloudy' : c >= 45 ? 'mostly' : c >= 18 ? 'partly' : 'clear'; }
     out.push({
       key, ts: h[0].ts, rows: h, max: max.t, min: min.t, maxLo: max.lo, maxHi: max.hi, minLo: min.lo, minHi: min.hi, kind, pop,
       mm: left.reduce((a, r) => a + r.mm, 0), snowCm: left.reduce((a, r) => a + r.snowCm, 0), wind: Math.max(...h.map(r => r.wind ?? 0)),
-      gust: Math.max(...h.map(r => r.gust ?? 0)), uv: Math.max(...h.map(r => r.uv ?? 0)), sd: h.reduce((a, r) => a + r.sd, 0) / h.length,
+      gust: h.some(r => r.gust !== null) ? Math.max(...h.map(r => r.gust ?? 0)) : null, uv: Math.max(...h.map(r => r.uv ?? 0)), sd: h.reduce((a, r) => a + r.sd, 0) / h.length,
     });
   }
   return out;
@@ -378,7 +383,7 @@ export function warnings(rows, now) {
   if (worst) out.push(worst);
   const th = next.find(r => r.kind === 'thunder'); if (th) out.push({ type: 'thunder', ts: th.ts });
   const sn = next.reduce((a, r) => a + r.snowCm, 0); if (sn >= 3) out.push({ type: 'snow', ts: next.find(r => r.snowCm > 0.05)?.ts ?? next[0].ts, v: sn, severe: sn >= 20 });
-  const ice = next.find(r => r.kind === 'sleet' && r.ice >= 0.4); if (ice) out.push({ type: 'ice', ts: ice.ts, severe: true });
+  const ice = next.find(r => r.kind === 'sleet' && r.ice >= 0.4 && r.t <= 1.5); if (ice) out.push({ type: 'ice', ts: ice.ts, severe: true });
   // Islak zemin (son 6 saatte yağış) ve 1,5 derece altı: Aralık sınaması OLCUM.md'de.
   const road = next.find(r => r.ts >= now && r.t <= 1.5 && rows.some(q => q.ts <= r.ts && q.ts >= r.ts - 6 * HOUR && q.pop >= 40)); if (road) out.push({ type: 'road', ts: road.ts, v: road.t });
   const hot = top(r => r.feels, 38); if (hot) out.push({ type: 'heat', ts: hot.ts, v: hot.feels, severe: hot.feels >= 43 });

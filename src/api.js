@@ -67,7 +67,8 @@ export async function openMeteo(lat, lon, ids = MODELS.map(m => m.id)) {
   const j = await request(q(HOSTS.fc, { latitude: lat, longitude: lon, hourly: Object.values(VARS).join(','), models: ids.join(','), past_days: 1, forecast_days: 12, timeformat: 'unixtime', timezone: 'GMT' }));
   return parseModels(j, ids);
 }
-const SYMBOL = s => /thunder/.test(s) ? 95 : /snow/.test(s) ? 73 : /sleet/.test(s) ? 66 : /rain/.test(s) ? 61 : /fog/.test(s) ? 45 : 0;
+// 68: karla karışık yağmur. Donan yağmur (66) değildir; MET Norway donan yağmuru ayrıca bildirmez.
+const SYMBOL = s => /thunder/.test(s) ? 95 : /snow/.test(s) ? 73 : /sleet/.test(s) ? 68 : /rain/.test(s) ? 61 : /fog/.test(s) ? 45 : 0;
 export function parseMetNo(j) {
   const s = j?.properties?.timeseries;
   if (!s?.length) throw new Error('Beklenmeyen yanıt');

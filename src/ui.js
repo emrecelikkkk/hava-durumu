@@ -60,14 +60,15 @@ function stage(h) { // yalnızca değişince çizilir; animasyonlar baştan baş
 /* ---------- Yazılar ---------- */
 const from = h => { // 16:00 -> 16:00'dan sonra gibi eklerle uğraşmamak için yalın saat
   const d = dayName(h.ts, true); return (d === 'Bugün' ? '' : d.toLocaleLowerCase('tr') + ' ') + clock(h.ts); };
+const RAINY = ['drizzle', 'rain', 'heavy', 'sleet', 'snow', 'thunder'];
 function story(d) {
-  const h = d.hourly.filter(r => r.ts >= now() - HOUR).slice(0, 25), wet = r => ['drizzle', 'rain', 'heavy', 'sleet', 'snow', 'thunder'].includes(r.kind), word = r => r.kind === 'snow' ? 'Kar' : 'Yağış';
+  const h = d.hourly.filter(r => r.ts >= now() - HOUR).slice(0, 25), wet = r => RAINY.includes(r.kind), word = r => r.kind === 'snow' ? 'Kar' : 'Yağış';
   if (!h.length) return '';
   const i = h.findIndex(wet); let s;
   if (i < 0) { const p = h.reduce((a, b) => b.pop > a.pop ? b : a); s = p.pop >= 25 ? `Yağış beklenmiyor ama ihtimal tümüyle sıfır değil: en yüksek ${from(p)} civarında, %${p.pop}.` : 'Önümüzdeki 24 saatte yağış beklenmiyor.'; }
-  else { let e = i; while (e < h.length && (wet(h[e]) || (h[e + 1] && wet(h[e + 1])))) e++; s = i <= 1 ? (e >= h.length ? `${word(h[i])} 24 saat boyunca aralıklarla sürüyor.` : `${word(h[i])} ${from(h[e])} civarına kadar sürüyor.`) : `${word(h[i])} ${from(h[i])} civarında başlıyor${e < h.length ? `, ${from(h[e])} civarında bitiyor` : ''}.`; }
+  else { let e = i; while (e < h.length && (wet(h[e]) || (h[e + 1] && wet(h[e + 1])))) e++; s = i === 0 ? (e >= h.length ? `${word(h[i])} 24 saat boyunca aralıklarla sürüyor.` : `${word(h[i])} ${from(h[e])} civarına kadar sürüyor.`) : `${word(h[i])} ${from(h[i])} civarında başlıyor${e < h.length ? `, ${from(h[e])} civarında bitiyor` : ''}.`; }
   const a = d.daily.find(x => x.key === key(now())), b = d.daily.find(x => x.key === key(now() + 86400));
-  if (a?.rows.length >= 20 && b) { const f = b.max - a.max; s += Math.abs(f) < 1.5 ? ' Yarın sıcaklık bugünküne yakın.' : ` Yarın bugünden ${delta(Math.abs(f), 0)} daha ${f > 0 ? 'sıcak' : 'soğuk'}.`; }
+  if (a?.rows.length >= 20 && b) { const u = t => Math.round(S.f ? t * 1.8 + 32 : t), f = u(b.max) - u(a.max); s += Math.abs(f) < 2 ? ' Yarın sıcaklık bugünküne yakın.' : ` Yarın bugünden ${Math.abs(f)}° daha ${f > 0 ? 'sıcak' : 'soğuk'}.`; }
   return s;
 }
 function readout() {
@@ -90,6 +91,7 @@ function rain(list) {
   const sum = list.reduce((a, r) => a + r.mm, 0), top = Math.max(...list.map(r => r.mm)), at = list.findIndex(r => r.mm === top), scale = Math.max(1, top);
   if (sum < 0.1) return '<h2>Saatlik yağış</h2><p>Önümüzdeki 24 saatte ölçülebilir yağış görünmüyor.</p>';
   const mm = v => `${nf(v, v < 10 ? 1 : 0)} mm`;
+  if (!list.some(r => RAINY.includes(r.kind))) return `<h2>Saatlik yağış</h2><p>Önümüzdeki 24 saatte yağış beklenmiyor. Yalnızca bazı modeller toplam ${mm(sum)} kadar çok hafif yağış veriyor.</p>`;
   return `<h2>Saatlik yağış</h2><p>24 saatte toplam ${mm(sum)}. En yoğun saat ${clock(list[at].ts)}.</p><div class="bars" role="img" aria-label="Saatlik yağış: ${list.filter(r => r.mm >= .1).map(r => `${clock(r.ts)} ${mm(r.mm)}`).join(', ')}">${list.map((r, i) => `<i style="height:${r.mm / scale * 100}%" title="${clock(r.ts)}: ${mm(r.mm)}, %${r.pop}">${i === at ? `<b>${mm(top)}</b>` : ''}</i>`).join('')}</div><div class="axis">${[0, 6, 12, 18].map(i => `<span>${list[i] ? clock(list[i].ts) : ''}</span>`).join('')}</div>`;
 }
 const tone = t => { const s = [[-10, '#6a7fd6'], [0, '#4f9bd9'], [10, '#3fae9f'], [18, '#d9b13b'], [27, '#ec8a2c'], [36, '#d8402a']]; let i = s.findIndex(x => x[0] > t); if (i < 0) return s.at(-1)[1]; if (!i) return s[0][1]; return rgb(mix(hex(s[i - 1][1]), hex(s[i][1]), (t - s[i - 1][0]) / (s[i][0] - s[i - 1][0]))); };
@@ -98,7 +100,7 @@ function days(d) {
   const lo = Math.min(...list.map(x => x.min)), hi = Math.max(...list.map(x => x.max), lo + 1), p = t => (t - lo) / (hi - lo) * 100;
   return list.map(x => {
     const mid = x.rows.find(r => r.elev === Math.max(...x.rows.map(q => q.elev))), s = sunTimes(x.ts, x.ts + 86400, S.place.lat, S.place.lon), water = x.snowCm >= 1 ? `${nf(x.snowCm)} cm kar` : x.mm >= 0.5 ? `${nf(x.mm)} mm` : '';
-    const f = [s.rise && s.set ? `Gün doğumu ${clock(s.rise)}, gün batımı ${clock(s.set)}.` : '', `En sert rüzgâr hamlesi ${nf(x.gust)} km/sa.`, x.uv >= 1 ? `UV en çok ${nf(x.uv)}.` : '', `En yüksek sıcaklık büyük olasılıkla ${deg(x.maxLo)} ile ${deg(x.maxHi)} arasında.`].filter(Boolean).join(' ');
+    const f = [s.rise && s.set ? `Gün doğumu ${clock(s.rise)}, gün batımı ${clock(s.set)}.` : '', x.gust === null ? `En sert rüzgâr ${nf(x.wind)} km/sa.` : `En sert rüzgâr hamlesi ${nf(x.gust)} km/sa.`, x.uv >= 1 ? `UV en çok ${nf(x.uv)}.` : '', `En yüksek sıcaklık büyük olasılıkla ${deg(x.maxLo)} ile ${deg(x.maxHi)} arasında.`].filter(Boolean).join(' ');
     return `<details data-k="${x.key}"><summary><span><b>${esc(dayName(x.ts, true))}</b><small>${fmt(mid.ts, { day: 'numeric', month: 'long' })}</small></span><span class="wet">${x.pop >= 15 ? `%${x.pop}${water ? `<span>${water}</span>` : ''}` : ''}</span>${icon(x.kind)}<span class="n">${deg(x.min)}</span><span class="track"><i style="left:${p(x.min)}%;width:${Math.max(3, p(x.max) - p(x.min))}%;background:linear-gradient(90deg,${tone(x.min)},${tone(x.max)})"></i></span><span class="n x">${deg(x.max)}</span></summary><div class="open"><p>${f}</p><div class="eight">${x.rows.filter((_, i) => i % 3 === 0).slice(0, 8).map(r => hourCell(r, 0, [])).join('')}</div></div></details>`;
   }).join('');
 }
@@ -116,7 +118,7 @@ function facts(d) {
   const later = d.hourly.find(r => r.ts >= h.ts + 3 * HOUR), dp = later && h.press !== null && later.press !== null ? later.press - h.press : 0;
   const l0 = snowLine(d.hourly, d.elev ?? 0, now()), m50 = v => nf(Math.round(v / 50) * 50);
   const l = [
-    ['Rüzgâr', h.wind === null ? null : `${arrow(h.dir)}${nf(h.wind)} km/sa`, `${h.dir === null ? '' : windName(h.dir) + ' yönünden, '}hamle ${nf(h.gust ?? h.wind ?? 0)} km/sa`],
+    ['Rüzgâr', h.wind === null ? null : `${arrow(h.dir)}${nf(h.wind)} km/sa`, `${h.dir === null ? '' : windName(h.dir) + ' yönünden'}${h.gust === null ? '' : `${h.dir === null ? '' : ', '}hamle ${nf(h.gust)} km/sa`}`],
     ['Nem', h.rh === null ? null : `%${nf(h.rh)}`, h.dew === null ? '' : `çiy noktası ${deg(h.dew)}`],
     ['UV, günün en yükseği', nf(uv), uv < 3 ? 'korunma gerekmez' : uv < 6 ? 'öğlen gölgede kalın' : uv < 8 ? 'güneş kremi ve şapka' : 'öğlen güneşe çıkmayın'],
     ['Hava kalitesi', d.air ? nf(d.air.european_aqi) : null, d.air ? `${AQI(d.air.european_aqi)}, PM2,5: ${nf(d.air.pm2_5)} µg/m³` : ''],

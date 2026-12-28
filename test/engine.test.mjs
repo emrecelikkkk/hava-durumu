@@ -97,3 +97,9 @@ test('yolda buzlanma ve kar sınırı', () => {
   const s = E.snowLine([row(0, 2, 0), row(1, 8.7, 90)], 100, T0); assert.equal(Math.round(s.lo), 800); assert.equal(Math.round(s.hi), 1400); assert.equal(s.here, 'rain');
   assert.equal(E.snowLine([row(0, 2, 0)], 100, T0), null); assert.equal(E.snowLine([row(0, -2, 90)], 900, T0).here, 'snow');
 });
+test('yedek kaynak: karla karışık yağmur donan yağmur sayılmaz, soğukta kar, hamle yoksa boş', () => {
+  const now = Math.floor(Date.now() / 3600e3) * 3600, e = (i, c, sym) => ({ time: new Date((now + i * 3600) * 1000).toISOString(), data: { instant: { details: { air_temperature: c, relative_humidity: 90, wind_speed: 3, cloud_area_fraction: 100, air_pressure_at_sea_level: 1010, wind_from_direction: 90 } }, next_1_hours: { summary: { symbol_code: sym }, details: { precipitation_amount: 1, probability_of_precipitation: 90 } } } });
+  const run = (c, sym) => { const fc = A.parseMetNo({ geometry: { coordinates: [41, 40, 1800] }, properties: { timeseries: [...Array(30)].map((_, i) => e(i, c, sym)) } }); return E.buildHourly(fc, { lat: 40, lon: 41, now }); };
+  const warm = run(2.5, 'sleet'); assert.equal(E.warnings(warm, now).some(w => w.type === 'ice'), false);
+  const cold = run(-2, 'cloudy'); assert.equal(cold[3].kind, 'snow'); assert.ok(cold[3].snowCm > 0.5); assert.equal(cold[3].gust, null);
+});
