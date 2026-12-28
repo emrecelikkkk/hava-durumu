@@ -23,6 +23,8 @@ async function open(b, broken = [], opt = {}) {
     if (p.broken.includes(name) || !name) return r.abort(); if (p.broken.includes(name + ':hang')) return;
     if (p.broken.includes(name + ':junk')) return r.fulfill({ json: { reason: 'x' }, headers: { 'access-control-allow-origin': '*' } });
     const h = { 'access-control-allow-origin': '*' };
+    if (u.pathname.endsWith('currents.json')) { const at = m => new Date(Date.now() - m * 6e4).toISOString(), o = (station, c, m = 10, x = {}) => ({ station, tmpf: c * 1.8 + 32, utc_valid: at(m), sknt: 10, gust: null, wxcodes: null, ...x });
+      return r.fulfill({ headers: h, json: { data: [o('LTBA', 9), o('LTFM', 8, 10, { wxcodes: '-SHRA' }), o('LTFJ', 7), o('LTAC', 2, 10, { wxcodes: '-SN' }), o('LTAI', 15), o('LTBJ', 12, 10, { gust: 40 }), o('LTCE', -30, 200), o('LTBR', 49)] } }); }
     if (name === 'obs') return r.fulfill({ body: csv(), headers: h });
     r.fulfill({ headers: h, json: name === 'om' || name === 'prev' ? om(u) : name === 'met' ? met() : name === 'air' ? { current: { european_aqi: 38, pm2_5: 14 } } : { results: [{ name: 'Bodrum', country_code: 'TR', population: 35795, admin1: 'Muğla', country: 'Türkiye', latitude: 37.03, longitude: 27.43, timezone: 'Europe/Istanbul' }, { name: '<img src=x onerror=boom()>', country: 'X', latitude: 1, longitude: 1, timezone: 'UTC' }] } });
   });
@@ -32,7 +34,8 @@ async function open(b, broken = [], opt = {}) {
   const b = await chromium.launch(), jobs = [], T = (n, f) => { jobs.push((async () => { try { await f(); console.log('ok', n); } catch (e) { console.log('HATA', n, e.message); process.exitCode = 1; } })()); };
   const has = (p, s, t = 30000) => p.waitForFunction(s => document.body.innerText.includes(s), s, { timeout: t });
   T('normal akış', async () => {
-    const p = await open(b); await has(p, 'Tahmin geçmişte ne kadar tuttu?'); await has(p, 'Hava kalitesi');
+    const p = await open(b); await has(p, 'Tahmin geçmişte ne kadar tuttu?'); await has(p, 'Hava kalitesi'); await has(p, 'Şu an ölçülen');
+    { const t = await p.innerText('#live'); assert.match(t, /15°[\s\S]*en sıcak/); assert.match(t, /2°[\s\S]*en soğuk/); assert.match(t, /74 km\/sa/); assert.match(t, /6 istasyonun 2 tanesi yağış/); assert.doesNotMatch(t, /−30|49°/); }
     assert.equal(await p.locator('#daylist details').count(), 10); assert.equal(await p.locator('.hour').count() >= 49, true); assert.deepEqual(p.errors, []);
     if (shots) await p.screenshot({ path: shots + '/genis.png', fullPage: true });
     await p.locator('#scrub').focus(); for (let i = 0; i < 6; i++) await p.keyboard.press('ArrowRight'); assert.notEqual(await p.innerText('#when'), 'Şu an');
@@ -43,7 +46,7 @@ async function open(b, broken = [], opt = {}) {
     const p = await open(b, [], { viewport: { width: w, height: 844 }, colorScheme: scheme, hasTouch: true }); await has(p, 'Tahmin geçmişte ne kadar tuttu?'); await p.locator('summary').nth(1).click();
     assert.equal(await p.evaluate(() => document.documentElement.scrollWidth > innerWidth), false); if (shots) await p.screenshot({ path: `${shots}/tel${w}.png`, fullPage: true }); assert.deepEqual(p.errors, []);
   });
-  T('istasyon ve hava kalitesi yok: tahmin yine gelir', async () => { const p = await open(b, ['obs', 'prev', 'air']); await has(p, 'isabet ölçülemedi'); assert.deepEqual(p.errors, []); });
+  T('istasyon ve hava kalitesi yok: tahmin yine gelir', async () => { const p = await open(b, ['obs', 'prev', 'air']); await has(p, 'isabet ölçülemedi'); await has(p, 'ölçümleri şu an alınamıyor'); assert.deepEqual(p.errors, []); });
   T('geçmiş tahmin kotası dolu: istasyon ölçümü yine kullanılır', async () => { const p = await open(b, ['prev']); await has(p, 'istasyonu '); await has(p, 'isabet ölçülemedi'); assert.deepEqual(p.errors, []); });
   T('ana kaynak bozuk: Norveç yedeği', async () => { const p = await open(b, ['om:junk']); await has(p, 'yedek kaynak'); assert.match(await p.innerText('#alerts'), /hamlesi verisi eksik/); assert.deepEqual(p.errors, []); });
   T('hepsi çöker: son tahmin, sonra kendiliğinden toparlanma', async () => {

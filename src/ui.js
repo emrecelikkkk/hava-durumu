@@ -1,5 +1,5 @@
-import { MODELS, sunTimes, moonPhase, warnings } from './engine.js';
-import { store, load, geocode, dayKeyFor, distance, fold } from './api.js';
+import { MODELS, sunTimes, moonPhase, warnings, snowLine } from './engine.js';
+import { store, load, live, geocode, dayKeyFor, distance, fold } from './api.js';
 import { PROVINCES, DISTRICTS } from './places.js';
 import { scene, outfit, person, listWords } from './scene.js';
 
@@ -114,6 +114,7 @@ const AQI = v => v <= 20 ? 'İyi' : v <= 40 ? 'Makul' : v <= 60 ? 'Orta' : v <= 
 function facts(d) {
   const h = view[0], t0 = d.daily.find(x => x.key === key(now())), s = t0 ? sunTimes(t0.ts, t0.ts + 86400, S.place.lat, S.place.lon) : {}, uv = t0?.uv ?? 0, len = s.rise && s.set ? s.set - s.rise : 0;
   const later = d.hourly.find(r => r.ts >= h.ts + 3 * HOUR), dp = later && h.press !== null && later.press !== null ? later.press - h.press : 0;
+  const l0 = snowLine(d.hourly, d.elev ?? 0, now()), m50 = v => nf(Math.round(v / 50) * 50);
   const l = [
     ['Rüzgâr', h.wind === null ? null : `${arrow(h.dir)}${nf(h.wind)} km/sa`, `${h.dir === null ? '' : windName(h.dir) + ' yönünden, '}hamle ${nf(h.gust ?? h.wind ?? 0)} km/sa`],
     ['Nem', h.rh === null ? null : `%${nf(h.rh)}`, h.dew === null ? '' : `çiy noktası ${deg(h.dew)}`],
@@ -121,6 +122,7 @@ function facts(d) {
     ['Hava kalitesi', d.air ? nf(d.air.european_aqi) : null, d.air ? `${AQI(d.air.european_aqi)}, PM2,5: ${nf(d.air.pm2_5)} µg/m³` : ''],
     ['Basınç', h.press === null ? null : `${Math.round(h.press)} hPa`, dp > 1 ? '3 saatte yükselecek' : dp < -1 ? '3 saatte düşecek' : '3 saat boyunca sabit'],
     ['Görüş mesafesi', h.vis === null ? null : h.vis >= 10000 ? '10 km üstü' : `${nf(h.vis / 1000, 1)} km`, h.vis < 1000 ? 'trafikte dikkat' : ''],
+    ...(l0 ? [['Kar sınırı', l0.hi < 100 ? 'deniz seviyesi' : `${m50(l0.lo)}–${m50(l0.hi)} m`, `${dayName(l0.ts, true)} ${clock(l0.ts)} civarındaki yağışta. ${{ snow: 'Burada kar beklenir', rain: 'Burada yağmur beklenir', both: 'Burada kar da yağmur da olabilir' }[l0.here]}`]] : []),
     ['Gün doğumu', s.rise ? clock(s.rise) : null, s.set ? `gün batımı ${clock(s.set)}` : ''],
     ['Gün uzunluğu', len > 0 ? `${Math.floor(len / HOUR)} sa ${Math.round(len % HOUR / 60)} dk` : null, 'gün doğumundan batımına'],
   ];
@@ -129,9 +131,18 @@ function facts(d) {
 function alertText(w) {
   const at = `${dayName(w.ts, true)} ${clock(w.ts)} civarı`, n = nf(Math.abs(w.v ?? 0));
   return { gust: ['Kuvvetli rüzgâr', `${at} hamle ${n} km/sa.`], rain: ['Yoğun yağış', `${at} başlayarak 6 saatte ${n} mm.`], thunder: ['Gök gürültülü sağanak', `${at}.`], snow: ['Kar', `${at} başlayarak toplam ${n} cm.`], ice: ['Buzlanma', `${at} donan yağmur. Yollar çok kaygan olabilir.`],
-    heat: ['Aşırı sıcak', `${at} hissedilen ${deg(w.v)}.`], frost: ['Don', `${at} ${deg(w.v)}.`], fog: ['Sis', `${at} görüş düşecek.`] }[w.type];
+    road: ['Yolda buzlanma riski', `${at} ıslak zemin donabilir. Köprü ve gölgede kalan yollara dikkat.`], heat: ['Aşırı sıcak', `${at} hissedilen ${deg(w.v)}.`], frost: ['Don', `${at} ${deg(w.v)}.`], fog: ['Sis', `${at} görüş düşecek.`] }[w.type];
 }
 
+// Yalnızca gerçek ölçümler: 90 dakikadan eskisi gösterilmez.
+function measured() {
+  const box = $('live'); box.hidden = S.place.tz !== 'Europe/Istanbul' || S.live === undefined; if (box.hidden) return;
+  const t = now(), all = (S.live ?? []).filter(o => t - o.ts < 5400 && o.ts < t + 600), by = f => all.reduce((a, b) => f(b) > f(a) ? b : a);
+  if (all.length < 5) { box.innerHTML = '<h2>Şu an ölçülen</h2><p>İstasyon ölçümleri şu an alınamıyor.</p>'; return; }
+  const row = (o, val, what = '') => `<div><b>${esc(o.name)}</b><span>${val}</span><small>${[what, o.snow ? 'kar yağıyor' : o.rain ? 'yağmur yağıyor' : '', `saat ${clock(o.ts)}`].filter(Boolean).join(', ')}</small></div>`;
+  const near = all.map(o => ({ ...o, km: distance(S.place.lat, S.place.lon, o.lat, o.lon) })).filter(o => o.km < 80).sort((a, b) => a.km - b.km).slice(0, 3), wind = o => Math.max(o.wind ?? 0, o.gust ?? 0), hot = by(o => o.t), cold = by(o => -o.t), blow = by(wind);
+  box.innerHTML = `<h2>Şu an ölçülen</h2>${near.length ? '<h3>Çevreniz</h3>' + near.map(o => row(o, deg(o.t), `${nf(o.km)} km uzakta`)).join('') : ''}<h3>Türkiye</h3>${row(hot, deg(hot.t), 'en sıcak')}${row(cold, deg(cold.t), 'en soğuk')}${row(blow, `${nf(wind(blow))} km/sa`, 'en rüzgârlı')}<small>${all.length} istasyonun ${all.filter(o => o.rain).length} tanesi yağış bildiriyor${all.some(o => o.snow) ? `, ${all.filter(o => o.snow).length} tanesinde kar var` : ''}. Bunlar tahmin değil, havalimanı istasyonlarının son 90 dakikadaki ölçümleri.</small>`;
+}
 /* ---------- Çizim ---------- */
 // "Uyarı yok" yalnızca bakılabilen veri için söylenir; eksik ya da eski veri açıkça yazılır.
 function alerts() {
@@ -160,7 +171,7 @@ function render() {
   const left = $('hourlist').scrollLeft; $('hourlist').innerHTML = hours([view[0], ...all.slice(s + 1, s + 49)]); $('hourlist').scrollLeft = left; $('rain').innerHTML = rain(all.slice(s, s + 24));
   const open = [...document.querySelectorAll('details[open]')].map(e => e.dataset.k);
   $('daylist').innerHTML = days(d); for (const e of document.querySelectorAll('details')) e.open = open.includes(e.dataset.k);
-  $('trust').innerHTML = trust(d); $('facts').innerHTML = facts(d);
+  $('trust').innerHTML = trust(d); $('facts').innerHTML = facts(d); measured();
   $('foot').innerHTML = `<p>${d.source === 'metno' ? 'Kaynak: MET Norway (yedek kaynak).' : `Kaynak: Open-Meteo üzerinden ${MODELS.map(m => m.name).join(', ')}. Şu an ${d.count} model kullanılıyor.`} İstasyon ölçümleri: Iowa State Üniversitesi METAR arşivi. Hava kalitesi: CAMS.</p><p>Hiçbir tahmin kesin değildir; üçüncü günden sonra belirsizlik hızla artar. Uçuş, denizcilik ve can güvenliği kararlarında resmî kurumları esas alın.</p>`;
 }
 function chrome() {
@@ -174,6 +185,7 @@ async function go(p, { force = false, quiet = false } = {}) {
   S.place = p; store.set('place', p); chrome();
   if (moved) { S.i = 0; $('hero').classList.add('wait'); $('status').textContent = 'Tahmin alınıyor…'; for (const id of ['alerts', 'hourlist', 'rain', 'daylist', 'trust', 'facts', 'range']) $(id).innerHTML = ''; $('story').textContent = $('wear').textContent = ''; $('temp').textContent = '–'; $('cond').textContent = $('feels').textContent = $('when').textContent = ''; view = []; S.d = null; }
   else if (!quiet) $('status').textContent = 'Yenileniyor…';
+  if (p.tz === 'Europe/Istanbul') live().then(v => { S.live = v; }, () => { S.live ??= null; }).then(measured); else $('live').hidden = true;
   try { await load(p, { force, onUpdate: d => { if (run !== S.run) return; S.d = d; render(); } }); }
   catch (e) {
     if (run !== S.run) return; console.error(e); $('hero').classList.remove('wait');

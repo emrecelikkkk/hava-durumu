@@ -41,6 +41,17 @@ Aralıkta "%18" denince %25 (eskisinde %37), "%40" denince %45 (eskisinde %56), 
 Kar mı yağmur mu: 9 derecenin altındaki 1.919 yağışlı saatte yakalanan karlı saat 519'dan 623'e çıktı, kaçan 170'ten 66'ya indi; yanlış kar 72'den 116'ya çıktı. Bu sınama modellerin kar suyu alanıyla yapıldı; uygulama aynı oyu hava durumu kodundan alır.
 Yayımlanan katsayılar bütün istasyonlarla yeniden uyduruldu.
 
+## Yolda buzlanma ve kar sınırı (Aralık 2026)
+
+Buzlanma: son 6 saatte yağış (olasılık en az %40) ve sıcaklık en çok 1,5 derece. Karşılığı: istasyonda 0,5 derece ya da altı ve son 6 saatte yağış. Yolun kendisi ölçülmez; yağışsız kırağı ve gizli buzlanma bu sınamaya girmez.
+
+| Kaç gün önceden | Yakalanan gün | Kaçan gün | Boşa uyarı | Yakalama | Doğru çıkan uyarı |
+|---|---|---|---|---|---|
+| 1 | 130 | 41 | 42 | %76 | %76 |
+| 2 | 120 | 51 | 41 | %70 | %75 |
+
+Kar sınırı: bir istasyonun tahmininden, en az 300 m yükseklik farkı olan komşusundaki yağışın türü çıkarıldı. Yalnızca 6 istasyon çifti ve 425 yağışlı saat vardı; doğruluk %87. Sınırın 300-600 m altında kar %2, 300-600 m üstünde %75 görüldü. Uygulama bu yüzden 600 m'lik aralık gösterir.
+
 ## Sınırlar
 - Ocak-Ağustos arası ölçülmedi; uygulama her yer için son 45 günden kendi ölçümünü yapıp gösterir.
 - İstasyondan uzaklaştıkça ya da yükseklik farkı büyüdükçe düzeltme bilerek zayıflatılır; o noktadaki hata daha yüksek olabilir.

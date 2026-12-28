@@ -89,3 +89,11 @@ test('kar: 0 derecede kar, 6 derecede yağmur; soğukta aynı oy daha yüksek ol
   // -3.83 + 2.86 + 1.60 * kök(0,5) + 1.2 * (0.43 + 1.67) = 2.68 -> %94
   assert.equal(at(0, 73).pop, 94);
 });
+test('yolda buzlanma ve kar sınırı', () => {
+  const row = (i, t, pop) => ({ ts: T0 + i * 3600, t, feels: t, pop, mm: 0, snowCm: 0, gust: 5, kind: 'cloudy', ice: 0 });
+  const ice = rows => E.warnings(rows, T0).find(w => w.type === 'road');
+  assert.equal(ice([row(0, 5, 80), row(4, 1, 0)]).ts, T0 + 4 * 3600); assert.equal(ice([row(0, 5, 80), row(8, 1, 0)]), undefined); assert.equal(ice([row(0, 5, 80), row(4, 3, 0)]), undefined);
+  // 100 m'de 8,7 derece: 100 + 6,5 / 0,0065 = 1100 m
+  const s = E.snowLine([row(0, 2, 0), row(1, 8.7, 90)], 100, T0); assert.equal(Math.round(s.lo), 800); assert.equal(Math.round(s.hi), 1400); assert.equal(s.here, 'rain');
+  assert.equal(E.snowLine([row(0, 2, 0)], 100, T0), null); assert.equal(E.snowLine([row(0, -2, 90)], 900, T0).here, 'snow');
+});

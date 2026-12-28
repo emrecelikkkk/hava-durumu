@@ -379,8 +379,16 @@ export function warnings(rows, now) {
   const th = next.find(r => r.kind === 'thunder'); if (th) out.push({ type: 'thunder', ts: th.ts });
   const sn = next.reduce((a, r) => a + r.snowCm, 0); if (sn >= 3) out.push({ type: 'snow', ts: next.find(r => r.snowCm > 0.05)?.ts ?? next[0].ts, v: sn, severe: sn >= 20 });
   const ice = next.find(r => r.kind === 'sleet' && r.ice >= 0.4); if (ice) out.push({ type: 'ice', ts: ice.ts, severe: true });
+  // Islak zemin (son 6 saatte yağış) ve 1,5 derece altı: Aralık sınaması OLCUM.md'de.
+  const road = next.find(r => r.ts >= now && r.t <= 1.5 && rows.some(q => q.ts <= r.ts && q.ts >= r.ts - 6 * HOUR && q.pop >= 40)); if (road) out.push({ type: 'road', ts: road.ts, v: road.t });
   const hot = top(r => r.feels, 38); if (hot) out.push({ type: 'heat', ts: hot.ts, v: hot.feels, severe: hot.feels >= 43 });
   const cold = top(r => -r.t, 0.01); if (cold) out.push({ type: 'frost', ts: cold.ts, v: cold.t, severe: cold.t <= -15 });
   const fog = next.find(r => r.kind === 'fog'); if (fog) out.push({ type: 'fog', ts: fog.ts });
   return out.sort((a, b) => (b.severe ? 1 : 0) - (a.severe ? 1 : 0) || a.ts - b.ts);
+}
+// Önümüzdeki 24 saatin yağışlı saatlerinde kar sınırının en alçak hâli. 300 m'lik pay ölçümden gelir (OLCUM.md).
+export function snowLine(rows, elev, now) {
+  let best = null;
+  for (const r of rows) if (r.ts >= now - HOUR && r.ts < now + 24 * HOUR && r.pop >= 40) { const m = elev + (r.t - 2.2) / 0.0065; if (!best || m < best.m) best = { m, ts: r.ts }; }
+  return best && { ts: best.ts, lo: Math.max(0, best.m - 300), hi: best.m + 300, here: elev >= best.m + 300 ? 'snow' : elev <= best.m - 300 ? 'rain' : 'both' };
 }

@@ -5,7 +5,7 @@ import { STATIONS } from './stations.js';
 const HOUR = 3600, DAY = 86400;
 const HOSTS = { fc: 'https://api.open-meteo.com/v1/forecast', prev: 'https://previous-runs-api.open-meteo.com/v1/forecast',
   geo: 'https://geocoding-api.open-meteo.com/v1/search', air: 'https://air-quality-api.open-meteo.com/v1/air-quality',
-  met: 'https://api.met.no/weatherapi/locationforecast/2.0/complete', obs: 'https://mesonet.agron.iastate.edu/cgi-bin/request/asos.py' };
+  met: 'https://api.met.no/weatherapi/locationforecast/2.0/complete', obs: 'https://mesonet.agron.iastate.edu/cgi-bin/request/asos.py', live: 'https://mesonet.agron.iastate.edu/api/1/currents.json?network=TR__ASOS' };
 const VARS = { t: 'temperature_2m', rh: 'relative_humidity_2m', mm: 'precipitation', snow: 'snowfall', cloud: 'cloud_cover', wind: 'wind_speed_10m',
   gust: 'wind_gusts_10m', dir: 'wind_direction_10m', press: 'pressure_msl', vis: 'visibility', uv: 'uv_index', pp: 'precipitation_probability', code: 'weather_code' };
 
@@ -218,7 +218,7 @@ export function assemble(p, fc, { cal = null, ob = null, st = null }, now = Date
   const transfer = st ? transferFactor(st.km, st.elev - fc.elev) : 0;
   let hourly = buildHourly(fc, { lat: p.lat, lon: p.lon, now, skill: cal?.skill ?? null, transfer });
   hourly = nudge(hourly, ob, now, transfer);
-  return { place: p, hourly, daily: buildDaily(hourly, fc, dayKeyFor(p.tz), now), cal, ob, station: st, transfer, source: fc.source, at: fc.at, stale: !!fc.stale, count: Object.keys(fc.models).length };
+  return { place: p, hourly, daily: buildDaily(hourly, fc, dayKeyFor(p.tz), now), cal, ob, station: st, transfer, elev: fc.elev, source: fc.source, at: fc.at, stale: !!fc.stale, count: Object.keys(fc.models).length };
 }
 // onUpdate önce tahminle, sonra istasyon düzeltmesiyle çağrılır; ek kaynakların hatası tahmini durdurmaz.
 export async function load(p, { force = false, onUpdate }) {
@@ -236,4 +236,20 @@ export async function load(p, { force = false, onUpdate }) {
   const full = assemble(p, fc, quick ?? await extra);
   onUpdate(full);
   const a = await airP; if (a) onUpdate({ ...full, air: a });
+}
+// Türkiye istasyonlarının son ölçümleri. Komşularından 15 dereceden çok ayrılan değer bozuk sayılır.
+export function parseLive(j) {
+  if (!Array.isArray(j?.data)) throw new Error('Beklenmeyen ölçüm yanıtı');
+  const kt = v => typeof v === 'number' ? v * 1.852 : null, list = [];
+  for (const x of j.data) {
+    const s = STATIONS.find(q => q[0] === x.station), ts = Date.parse(x.utc_valid) / 1000, wx = [x.wxcodes ?? ''].flat().join(' ').split(/\s+/).filter(w => !/^VC/.test(w)).join(' ');
+    const t = clean('t', typeof x.tmpf === 'number' ? Math.round((x.tmpf - 32) / 1.8) : null); if (!s || !ts || t === null) continue;
+    list.push({ id: s[0], name: s[1], lat: s[2], lon: s[3], elev: s[4], ts, t, wind: clean('wind', kt(x.sknt)), gust: clean('gust', kt(x.gust)), rain: /RA|SN|DZ|GR|GS|PL|UP/.test(wx), snow: /SN/.test(wx) });
+  }
+  return list.filter(a => { const n = list.filter(b => b !== a).sort((p, q) => distance(a.lat, a.lon, p.lat, p.lon) - distance(a.lat, a.lon, q.lat, q.lon)).slice(0, 5).map(b => b.t).sort((p, q) => p - q); return n.length < 3 || Math.abs(a.t - n[n.length >> 1]) <= 15; });
+}
+export async function live() {
+  const c = cached('live', 300); if (c) return c.v;
+  try { const v = parseLive(await request(HOSTS.live, { timeout: 15000, tries: 2 })); keep('live', v); return v; }
+  catch (e) { const old = cached('live', 5400); if (old) return old.v; throw e; }
 }
