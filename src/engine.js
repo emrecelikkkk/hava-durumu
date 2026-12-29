@@ -389,6 +389,9 @@ export function nudge(rows, ob, now, transfer, p = TUNING) {
 export const transferFactor = (km, dz) => Math.exp(-km / 110) * Math.exp(-Math.abs(dz || 0) / 300);
 
 const RANK = ['clear', 'partly', 'mostly', 'cloudy', 'fog', 'drizzle', 'rain', 'sleet', 'snow', 'heavy', 'thunder'];
+// Günün gerçek uçları saat başlarının arasında ve ortalamanın dışında kalır: Aralık arşivinden bulunan ek pay.
+// En yüksek için sabit; en düşük için gece-gündüz farkı büyüdükçe (açık, durgun gece) artar.
+export function dayEnds(max, min) { return { up: 0.45, down: clamp(1.14 + 0.82 * (max - min - 8) / 5, 0.2, 3) }; }
 export function buildDaily(rows, fc, dayKey, now = 0) {
   const groups = new Map();
   for (const r of rows) { const k = dayKey(r.ts); if (!groups.has(k)) groups.set(k, []); groups.get(k).push(r); }
@@ -397,6 +400,7 @@ export function buildDaily(rows, fc, dayKey, now = 0) {
   for (const [key, h] of groups) {
     if (h.length < 20 && key !== dayKey(now)) continue; // yedek kaynak günün ortasından başlar; bugün yine gösterilir
     const by = f => h.reduce((a, b) => f(b) > f(a) ? b : a), max = by(r => r.t), min = by(r => -r.t);
+    const { up, down } = dayEnds(max.t, min.t);
     // Bugün için yalnızca kalan saatler sayılır; sabah yağıp geçen yağmur "yağacak" diye görünmez.
     const rest = h.filter(r => r.ts > now - HOUR), left = rest.length ? rest : h.slice(-1), lead = nearestLead(Math.max(0, (h[0].ts - now) / DAY) + 0.25);
     let yes = 0, all = 0, sum = 0, n = 0;
@@ -418,7 +422,7 @@ export function buildDaily(rows, fc, dayKey, now = 0) {
     else if (pop >= 50) kind = condition({ ...left.reduce((a, b) => b.pop > a.pop ? b : a), wetAt: 0 }); // günün olasılığı yüksekse simge kuru kalmaz
     else { const c = span.reduce((a, b) => a + b.cloud, 0) / span.length, fog = span.filter(r => r.kind === 'fog').length > span.length / 2; kind = fog ? 'fog' : c >= 80 ? 'cloudy' : c >= 45 ? 'mostly' : c >= 18 ? 'partly' : 'clear'; }
     out.push({
-      key, ts: h[0].ts, rows: h, max: max.t, min: min.t, maxLo: max.lo, maxHi: max.hi, minLo: min.lo, minHi: min.hi, kind, pop,
+      key, ts: h[0].ts, rows: h, max: max.t + up, min: min.t - down, minAt: min.ts, maxLo: max.lo + up, maxHi: max.hi + up, minLo: min.lo - down, minHi: min.hi - down, kind, pop,
       mm: left.reduce((a, r) => a + r.mm, 0), snowCm: left.reduce((a, r) => a + r.snowCm, 0), wind: Math.max(...h.map(r => r.wind ?? 0)),
       gust: h.some(r => r.gust !== null) ? Math.max(...h.map(r => r.gust ?? 0)) : null, uv: Math.max(...h.map(r => r.uv ?? 0)), sd: h.reduce((a, r) => a + r.sd, 0) / h.length,
     });
@@ -426,7 +430,7 @@ export function buildDaily(rows, fc, dayKey, now = 0) {
   return out;
 }
 
-export function warnings(rows, now) {
+export function warnings(rows, now, daily = []) {
   const next = rows.filter(r => r.ts >= now - HOUR && r.ts < now + 48 * HOUR), out = [];
   if (!next.length) return out;
   const top = (f, lim) => { const r = next.reduce((a, b) => f(b) > f(a) ? b : a); return f(r) >= lim ? r : null; };
@@ -440,7 +444,9 @@ export function warnings(rows, now) {
   // Islak zemin (son 6 saatte yağış) ve 1,5 derece altı: Aralık sınaması OLCUM.md'de.
   const road = next.find(r => r.ts >= now && r.t <= 1.5 && rows.some(q => q.ts <= r.ts && q.ts >= r.ts - 6 * HOUR && q.pop >= 40)); if (road) out.push({ type: 'road', ts: road.ts, v: road.t });
   const hot = top(r => r.feels, 38); if (hot) out.push({ type: 'heat', ts: hot.ts, v: hot.feels, severe: hot.feels >= 43 });
-  const cold = top(r => -r.t, 0.01); if (cold) out.push({ type: 'frost', ts: cold.ts, v: cold.t, severe: cold.t <= -15 });
+  // Don, günlük listedeki en düşük sıcaklıkla aynı değeri kullanır.
+  const low = new Map(daily.map(d => [d.minAt, d.min])), deg = r => low.get(r.ts) ?? r.t;
+  const cold = top(r => -deg(r), 0.01); if (cold) out.push({ type: 'frost', ts: cold.ts, v: deg(cold), severe: deg(cold) <= -15 });
   const fog = next.find(r => ok(r.vis) && r.vis < 1000); if (fog) out.push({ type: 'fog', ts: fog.ts });
   return out.sort((a, b) => (b.severe ? 1 : 0) - (a.severe ? 1 : 0) || a.ts - b.ts);
 }

@@ -90,3 +90,15 @@ Kasım–Aralık 2026 arşivinde art arda gelen istasyon raporları eşleştiril
 Taze rapor "kuru" derken eski kuralın yazdığı yağışın %69'u yanlıştı; artık yazılmıyor. Bedeli: rapordan sonra yeni başlayan yağış, sonraki rapora kadar "şu an" satırında görünmez. Sonraki saatlerin tahmini değişmedi. Katsayılar bütün istasyonlarla bulundu; istasyonlar ikiye bölünerek yapılan sınamada sonuç neredeyse aynıydı.
 
 Saat başı rapor veren istasyonlar için sınır sonradan 75 dakikaya çıkarıldı: 60–75 dakikalık raporda ölçüme uymak yağışın %72'sini, formül %69'unu yakaladı; yanlış çıkan pay ikisinde de %28. Yukarıdaki ikinci satır 45 dakikalık sınırla ölçülmüştür.
+
+## Günlük değerler, 1–3 gün önceden (Aralık 2026)
+
+43'e yakın istasyon, her satırda 1.069 gün. En yüksek ve en düşük, istasyonun o günkü bütün raporlarıyla karşılaştırıldı. Saat başı değerler günün uçlarını kaçırdığı için en yüksek 0,5° düşük, en düşük 0,9° yüksek çıkıyordu; sabit bir payla düzeltildi.
+
+| Kaç gün önceden | En yüksek hatası, önce → sonra | En düşük hatası, önce → sonra | ICON (yüksek / düşük) | Yağışlı/kuru günü doğru bilme | Yağışlı günü yakalama | Yağışlı denip kuru geçen |
+|---|---|---|---|---|---|---|
+| 1 | 1,18° → 1,08° | 1,50° → 1,31° | 1,34° / 1,81° | %87 | %83 | %11 |
+| 2 | 1,26° → 1,16° | 1,58° → 1,39° | 1,40° / 1,85° | %86 | %82 | %13 |
+| 3 | 1,33° → 1,25° | 1,64° → 1,43° | 1,53° / 1,92° | %85 | %83 | %15 |
+
+Pay bütün istasyonlarla bulundu; istasyonlar ikiye bölünüp görülmeyen yarıda sınandığında sonuç neredeyse aynıydı (1 gün: 1,09° ve 1,32°). Don günü yakalama %86–87'den %94–95'e çıktı, boşa söyleme %8–10'dan %14–15'e. Yağışın saati daha zordur: bir gün önceden yağışlı saatlerin %63'ü, üç gün önceden %58'i tam saatinde yakalandı. Yalnızca aralıkta ölçüldü; yazın pay farklı olabilir.

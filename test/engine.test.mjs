@@ -141,3 +141,9 @@ test('istasyonlar doğru yerde: Ordu, Hakkâri, Bingöl, Şırnak, Ağrı', asyn
   const { nearStations } = await import('../src/api.js'), id = (la, lo) => nearStations(la, lo)[0]?.id;
   assert.equal(id(40.98, 37.88), 'LTCB'); assert.equal(id(37.57, 43.74), 'LTCW'); assert.equal(id(38.88, 40.5), 'LTCU'); assert.equal(id(37.33, 42.19), 'LTCV'); assert.equal(id(39.72, 43.05), 'LTCO');
 });
+test('günlük uçlar saatlik değerlerin dışına taşar, don uyarısı aynı değeri kullanır', () => {
+  const row = i => ({ ts: T0 + i * 3600, t: 5.5 + 5 * Math.cos((i - 14) / 24 * 2 * Math.PI), lo: 0, hi: 12, sd: 1, feels: 5, pop: 0, mm: 0, snowCm: 0, cloud: 10, wind: 5, gust: 9, vis: 10000, kind: 'clear', day: i % 24 > 6 && i % 24 < 18, elev: 1, uv: 1, ice: 0 });
+  const rows = [...Array(48)].map((_, i) => row(i)), key = ts => new Date(ts * 1000).toISOString().slice(0, 10), d = E.buildDaily(rows, { time: rows.map(r => r.ts), models: {} }, key, T0);
+  assert.ok(d[1].max > 10.5 && d[1].max < 11.2); assert.ok(d[1].min < 0 && d[1].min > -2, String(d[1].min));
+  const w = E.warnings(rows, T0, d).find(x => x.type === 'frost'); assert.equal(w.v, Math.min(d[0].min, d[1].min)); assert.ok(!E.warnings(rows, T0).some(x => x.type === 'frost'));
+});

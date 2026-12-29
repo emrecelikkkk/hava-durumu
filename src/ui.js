@@ -71,9 +71,19 @@ function story(d) {
   if (i < 0) { const p = h.reduce((a, b) => b.pop > a.pop ? b : a); s = p.pop >= 25 ? `Yağış beklenmiyor ama ihtimal tümüyle sıfır değil: en yüksek ${from(p)} civarında, %${p.pop}.` : 'Önümüzdeki 24 saatte yağış beklenmiyor.'; }
   else { let e = i; while (e < h.length && (wet(h[e]) || (h[e + 1] && wet(h[e + 1])))) e++; s = i === 0 ? (e >= h.length ? `${word(h[i])} 24 saat boyunca aralıklarla sürüyor.` : `${word(h[i])} ${from(h[e])} civarına kadar sürüyor.`) : `${word(h[i])} ${from(h[i])} civarında başlıyor${e < h.length ? `, ${from(h[e])} civarında bitiyor` : ''}.`;
     const j = h.findIndex((r, k) => k > e && wet(r)); if (j > 0) s += ` ${word(h[j])} ${from(h[j])} civarında yeniden başlıyor.`; }
-  const a = d.daily.find(x => x.key === key(now())), b = d.daily.find(x => x.key === key(now() + 86400));
-  if (a?.rows.length >= 20 && b) { const u = t => Math.round(S.f ? t * 1.8 + 32 : t), f = u(b.max) - u(a.max); s += Math.abs(f) < 2 ? ' Yarın sıcaklık bugünküne yakın.' : ` Yarın bugünden ${Math.abs(f)}° daha ${f > 0 ? 'sıcak' : 'soğuk'}.`; }
   return s;
+}
+// Yarın ve sonraki iki gün: sıcaklık, yağış var mı, hangi saatlerde.
+const SORT = { snow: 'Kar', sleet: 'Karla karışık yağmur', thunder: 'Gök gürültülü sağanak', heavy: 'Kuvvetli yağmur', rain: 'Yağmur', drizzle: 'Hafif yağış', fog: 'Sis' };
+function ahead(d) {
+  const today = key(now());
+  return d.daily.filter(x => x.key > today).slice(0, 3).map(x => {
+    const runs = []; x.rows.forEach((r, i) => { if (!RAINY.includes(r.kind)) return; const l = runs.at(-1); if (l && i - l[1] <= 1) l[1] = i + 1; else runs.push([i, i + 1]); });
+    const at = i => i >= x.rows.length ? '24:00' : clock(x.rows[i].ts), water = x.snowCm >= 1 ? `, ${nf(x.snowCm)} cm` : x.mm >= 0.1 ? `, ${nf(x.mm, x.mm < 10 ? 1 : 0)} mm` : '';
+    const when = !runs.length ? '' : runs.length > 2 ? `${at(runs[0][0])}–${at(runs.at(-1)[1])} arasında aralıklarla` : runs.map(r => `${at(r[0])}–${at(r[1])}`).join(' ve ');
+    const rain = RAINY.includes(x.kind) ? `${SORT[x.kind]}${when ? ` ${when}` : ', saati belirsiz'}, %${x.pop}${water}.` : when ? `${when} hafif yağış olabilir, %${x.pop}.` : x.pop >= 15 ? `Yağış beklenmiyor, ihtimal %${x.pop}.` : 'Yağış beklenmiyor.';
+    return `<p><b>${esc(dayName(x.ts, true))}</b> ${deg(x.min)} / ${deg(x.max)}. ${rain}${(x.gust ?? 0) >= 50 ? ` Rüzgâr hamlesi ${nf(x.gust)} km/sa.` : ''}</p>`;
+  }).join('');
 }
 function readout() {
   const h = view[S.i] ?? view[0], live = S.i === 0, day = S.d.daily.find(x => x.key === key(h.ts));
@@ -144,7 +154,7 @@ function alertText(w) {
 // "Uyarı yok" yalnızca bakılabilen veri için söylenir; eksik ya da eski veri açıkça yazılır.
 function alerts() {
   const d = S.d; if (!d) return;
-  const t = now(), w = warnings(d.hourly, t), next = d.hourly.filter(r => r.ts >= t && r.ts < t + 48 * HOUR), noGust = next.filter(r => r.gust === null).length > next.length / 4, notes = [];
+  const t = now(), w = warnings(d.hourly, t, d.daily), next = d.hourly.filter(r => r.ts >= t && r.ts < t + 48 * HOUR), noGust = next.filter(r => r.gust === null).length > next.length / 4, notes = [];
   if (d.stale) notes.push('Bu tahmin güncel değil; yeni çıkan tehlikeler burada görünmeyebilir.');
   if (noGust) notes.push('Şu an rüzgâr hamlesi verisi eksik; kuvvetli rüzgâr uyarısı hesaplanamıyor.');
   if (w.length) notes.push('Yukarıdaki uyarıları uygulama tahminden hesaplar, resmî değildir.');
@@ -163,9 +173,9 @@ function render() {
   view = all.slice(s, s + 25);
   if (b) { const a = view[0], n = { ...a }; for (const k of ['t', 'lo', 'hi', 'feels', 'rh', 'dew', 'press', 'wind', 'gust', 'cloud', 'elev']) if (a[k] !== null && b[k] !== null) n[k] = a[k] + (b[k] - a[k]) * f; view[0] = n; }
   S.i = Math.min(S.i, view.length - 1); $('scrub').max = view.length - 1;
-  $('story').textContent = story(d); readout(); status();
+  $('story').textContent = story(d); $('ahead').innerHTML = ahead(d); readout(); status();
   alerts();
-  const left = $('hourlist').scrollLeft; $('hourlist').innerHTML = hours([view[0], ...all.slice(s + 1, s + 49)]); $('hourlist').scrollLeft = left; $('rain').innerHTML = rain(all.slice(s, s + 24));
+  const left = $('hourlist').scrollLeft; $('hourlist').innerHTML = hours([view[0], ...all.slice(s + 1, s + 73)]); $('hourlist').scrollLeft = left; $('rain').innerHTML = rain(all.slice(s, s + 24));
   const open = [...document.querySelectorAll('details[open]')].map(e => e.dataset.k);
   $('daylist').innerHTML = days(d); for (const e of document.querySelectorAll('details')) e.open = open.includes(e.dataset.k);
   $('trust').innerHTML = trust(d); $('facts').innerHTML = facts(d);
@@ -180,7 +190,7 @@ function chrome() {
 async function go(p, { force = false, quiet = false } = {}) {
   const run = ++S.run, moved = !same(p, S.place) || !S.d;
   S.place = p; store.set('place', p); chrome();
-  if (moved) { S.i = 0; $('hero').classList.add('wait'); $('status').textContent = 'Tahmin alınıyor…'; for (const id of ['alerts', 'hourlist', 'rain', 'daylist', 'trust', 'facts', 'range']) $(id).innerHTML = ''; $('story').textContent = $('wear').textContent = ''; $('temp').textContent = '–'; $('cond').textContent = $('feels').textContent = $('when').textContent = ''; view = []; S.d = null; }
+  if (moved) { S.i = 0; $('hero').classList.add('wait'); $('status').textContent = 'Tahmin alınıyor…'; for (const id of ['ahead', 'alerts', 'hourlist', 'rain', 'daylist', 'trust', 'facts', 'range']) $(id).innerHTML = ''; $('story').textContent = $('wear').textContent = ''; $('temp').textContent = '–'; $('cond').textContent = $('feels').textContent = $('when').textContent = ''; view = []; S.d = null; }
   else if (!quiet) $('status').textContent = 'Yenileniyor…';
   try { await load(p, { force, onUpdate: d => { if (run !== S.run) return; S.d = d; render(); } }); }
   catch (e) {
