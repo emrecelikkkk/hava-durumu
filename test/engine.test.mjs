@@ -116,3 +116,7 @@ test('METAR görüşü ve bulutu okunur', () => {
   const l = A.parseObs('station,valid,tmpc,relh,sknt,gust,drct,mslp,wxcodes,vsby,skyc1,skyc2,skyc3,skyc4\nX,2026-12-29 03:20,2,98,2,M,90,1015,BR,1.43,SCT,OVC,M,M\nX,2026-12-29 03:50,2,98,2,M,90,1015,M,6.21,M,M,M,M');
   assert.equal(l[0].vis, 2300); assert.equal(l[0].cloud, 100); assert.equal(l[1].vis, 10000); assert.equal(l[1].cloud, 0);
 });
+test('kıyafet ekrandaki dereceyle uyumlu', async () => {
+  const { outfit } = await import('../src/scene.js'), f = (t, kind = 'cloudy') => outfit({ t, kind, day: true, wind: 5, gust: 5 }).fit;
+  assert.equal(f(7.6), 'jacket'); assert.equal(f(7.4), 'winter'); assert.equal(f(14.6), 'sweat'); assert.equal(f(22.4), 'sweat'); assert.equal(f(22.6), 'summer'); assert.equal(f(12, 'rain'), 'rain'); assert.equal(f(12, 'snow'), 'winter');
+});

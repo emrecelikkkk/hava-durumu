@@ -35,7 +35,8 @@ function moonSvg(p, south) {
 // Kıyafet seçimi: soğuk ve kar önce gelir, yağmurda şemsiye her kıyafete eklenir.
 export function outfit(h) {
   const wet = WATER.includes(h.kind), snow = h.kind === 'snow', windy = isWindy(h), bright = h.day && ['clear', 'partly'].includes(h.kind);
-  const fit = h.t < 8 || snow ? 'winter' : wet ? 'rain' : h.t < 15 ? 'jacket' : h.t <= 22 ? 'sweat' : 'summer';
+  const t = Math.round(h.t); // kıyafet, ekranda yazan dereceye göre seçilir
+  const fit = t < 8 || snow ? 'winter' : wet ? 'rain' : t < 15 ? 'jacket' : t <= 22 ? 'sweat' : 'summer';
   const o = { fit, windy, umbrella: wet, boots: wet || fit === 'winter', glasses: fit === 'summer' && bright, scarf: fit === 'winter' || (fit === 'jacket' && windy) };
   o.items = { winter: ['kaban', 'bere', 'atkı', 'eldiven'], rain: ['yağmurluk', 'çizme'], jacket: ['kapüşonlu mont'], sweat: ['sweatshirt ya da ince ceket'], summer: ['tişört', 'şort'] }[fit].slice();
   if (o.glasses) o.items.push('güneş gözlüğü'); if (fit === 'jacket' && o.scarf) o.items.push('atkı'); if (wet) o.items.push('şemsiye');

@@ -6993,7 +6993,8 @@ function moonSvg(p, south) {
 // Kıyafet seçimi: soğuk ve kar önce gelir, yağmurda şemsiye her kıyafete eklenir.
 function outfit(h) {
   const wet = WATER.includes(h.kind), snow = h.kind === 'snow', windy = isWindy(h), bright = h.day && ['clear', 'partly'].includes(h.kind);
-  const fit = h.t < 8 || snow ? 'winter' : wet ? 'rain' : h.t < 15 ? 'jacket' : h.t <= 22 ? 'sweat' : 'summer';
+  const t = Math.round(h.t); // kıyafet, ekranda yazan dereceye göre seçilir
+  const fit = t < 8 || snow ? 'winter' : wet ? 'rain' : t < 15 ? 'jacket' : t <= 22 ? 'sweat' : 'summer';
   const o = { fit, windy, umbrella: wet, boots: wet || fit === 'winter', glasses: fit === 'summer' && bright, scarf: fit === 'winter' || (fit === 'jacket' && windy) };
   o.items = { winter: ['kaban', 'bere', 'atkı', 'eldiven'], rain: ['yağmurluk', 'çizme'], jacket: ['kapüşonlu mont'], sweat: ['sweatshirt ya da ince ceket'], summer: ['tişört', 'şort'] }[fit].slice();
   if (o.glasses) o.items.push('güneş gözlüğü'); if (fit === 'jacket' && o.scarf) o.items.push('atkı'); if (wet) o.items.push('şemsiye');
@@ -7145,7 +7146,7 @@ function days(d) {
   const list = d.daily.filter(x => x.key >= key(now())).slice(0, 10); if (!list.length) return '';
   const lo = Math.min(...list.map(x => x.min)), hi = Math.max(...list.map(x => x.max), lo + 1), p = t => (t - lo) / (hi - lo) * 100;
   return list.map(x => {
-    const mid = x.rows.find(r => r.elev === Math.max(...x.rows.map(q => q.elev))), s = sunTimes(x.ts, x.ts + 86400, S.place.lat, S.place.lon), water = x.snowCm >= 1 ? `${nf(x.snowCm)} cm kar` : x.mm >= 0.5 ? `${nf(x.mm)} mm` : '';
+    const mid = x.rows.find(r => r.elev === Math.max(...x.rows.map(q => q.elev))), s = sunTimes(x.ts, x.ts + 86400, S.place.lat, S.place.lon), water = x.snowCm >= 1 ? `${nf(x.snowCm)} cm kar` : x.mm >= 0.1 ? `${nf(x.mm, x.mm < 10 ? 1 : 0)} mm` : '';
     const f = [s.rise && s.set ? `Gün doğumu ${clock(s.rise)}, gün batımı ${clock(s.set)}.` : '', x.gust === null ? `En sert rüzgâr ${nf(x.wind)} km/sa.` : `En sert rüzgâr hamlesi ${nf(x.gust)} km/sa.`, x.uv >= 1 ? `UV en çok ${nf(x.uv)}.` : '', `En yüksek sıcaklık büyük olasılıkla ${deg(x.maxLo)} ile ${deg(x.maxHi)} arasında.`].filter(Boolean).join(' ');
     return `<details data-k="${x.key}"><summary><span><b>${esc(dayName(x.ts, true))}</b><small>${fmt(mid.ts, { day: 'numeric', month: 'long' })}</small></span><span class="wet">${x.pop >= 15 ? `%${x.pop}${water ? `<span>${water}</span>` : ''}` : ''}</span>${icon(x.kind)}<span class="n">${deg(x.min)}</span><span class="track"><i style="left:${p(x.min)}%;width:${Math.max(3, p(x.max) - p(x.min))}%;background:linear-gradient(90deg,${tone(x.min)},${tone(x.max)})"></i></span><span class="n x">${deg(x.max)}</span></summary><div class="open"><p>${f}</p><div class="eight">${x.rows.filter((_, i) => i % 3 === 0).slice(0, 8).map(r => hourCell(r, 0, [])).join('')}</div></div></details>`;
   }).join('');
