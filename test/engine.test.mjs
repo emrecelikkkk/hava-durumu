@@ -120,3 +120,13 @@ test('kıyafet ekrandaki dereceyle uyumlu', async () => {
   const { outfit } = await import('../src/scene.js'), f = (t, kind = 'cloudy') => outfit({ t, kind, day: true, wind: 5, gust: 5 }).fit;
   assert.equal(f(7.6), 'jacket'); assert.equal(f(7.4), 'winter'); assert.equal(f(14.6), 'sweat'); assert.equal(f(22.4), 'sweat'); assert.equal(f(22.6), 'summer'); assert.equal(f(12, 'rain'), 'rain'); assert.equal(f(12, 'snow'), 'winter');
 });
+test('tahmin ölçümden sonra başlasa da istasyon ölçümü kullanılır', () => {
+  const row = i => ({ ts: T0 + i * 3600, t: 8, lo: 6, hi: 10, rh: 90, wind: 5, gust: 10, pop: 5, mm: 0, snowCm: 0, snowy: 0, ice: 0, thunder: 0, cloud: 80, day: true, sight: { l: [-4, -3, -2, -1, 0], q: 0 }, seen: null });
+  const now = T0 + 1300, r = E.nudge([0, 1, 2, 3].map(row), { ts: T0 - 600, t: 5, vis: 550, cloud: 100, rain: false, snow: false, near: 1 }, now, 1);
+  assert.ok(r[0].t < 6, String(r[0].t)); assert.equal(r[0].vis, 550); assert.equal(r[0].kind, 'fog');
+});
+test('istasyon düz yağmur ölçüyorsa karla karışık denmez', () => {
+  const row = i => ({ ts: T0 + i * 3600, t: 2.8, lo: 1, hi: 4, rh: 95, wind: 5, gust: 10, pop: 90, mm: 1, snowCm: 0, snowy: 0.4, ice: 0, thunder: 0, cloud: 100, day: true, sight: null, seen: null });
+  const f = rain => E.nudge([0, 1, 2].map(row), { ts: T0, t: 2.8, vis: 6000, cloud: 100, rain, snow: false, near: 1 }, T0 + 600, 1)[0].kind;
+  assert.equal(f(true), 'rain'); assert.equal(f(false), 'sleet');
+});

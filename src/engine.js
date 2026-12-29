@@ -351,10 +351,12 @@ function popNow(pop, raining, hours) {
 // Son istasyon ölçümü ile tahmin arasındaki fark ilk saatlere sönerek eklenir.
 export function nudge(rows, ob, now, transfer, p = TUNING) {
   if (!ob || now - ob.ts > 2 * HOUR || !ok(ob.t)) return rows;
-  const f = at(rows, ob.ts, 't');
+  // Tahmin, ölçümden sonraki saatte başlıyorsa (yedek kaynak) ilk satırla karşılaştır; yoksa ölçüm boşa gider.
+  const t0 = Math.max(ob.ts, rows[0]?.ts ?? 0);
+  const f = at(rows, t0, 't');
   if (f === null) return rows;
   const r = clamp(ob.t - f, -6, 6) * transfer;
-  const c0 = ok(ob.cloud) ? at(rows, ob.ts, 'cloud') : null, sky = c0 === null ? 0 : (ob.cloud - c0) * transfer;
+  const c0 = ok(ob.cloud) ? at(rows, t0, 'cloud') : null, sky = c0 === null ? 0 : (ob.cloud - c0) * transfer;
   const near = ok(ob.vis) ? ob.near ?? 0 : 0; // sis yereldir: ölçümün payı uzaklıkla hızla azalır
   return rows.map(x => {
     if (x.ts < ob.ts - HOUR) return x;
@@ -363,7 +365,9 @@ export function nudge(rows, ob, now, transfer, p = TUNING) {
     const gap = Math.floor(x.ts / HOUR) - Math.floor(ob.ts / HOUR), current = x.ts <= now && now < x.ts + HOUR;
     let pop = typeof ob.rain === 'boolean' && gap >= 0 ? Math.round(x.pop + transfer * (popNow(x.pop, ob.rain, Math.max(1, gap)) - x.pop)) : x.pop;
     if (current && ob.rain && now - ob.ts < 0.75 * HOUR && transfer >= 0.6) pop = Math.max(pop, 90); // yakın istasyon şu an yağış bildiriyor
-    const snowy = ob.snow && x.ts - ob.ts < 3 * HOUR ? Math.max(x.snowy, transfer) : x.snowy;
+    const soon = x.ts - ob.ts < 3 * HOUR;
+    // Düz yağmur ölçülüyorsa sonraki saatlerde kara dönme payı düşüktür (arşiv: 1,5–3 derecede %6–15).
+    const snowy = soon && ob.snow ? Math.max(x.snowy, transfer) : soon && ob.rain ? x.snowy - transfer * Math.max(0, x.snowy - 0.15) : x.snowy;
     const cloud = gap >= 0 && gap <= 15 ? clamp(x.cloud + sky * 0.95 * Math.exp(-Math.max(1, gap) / 15), 0, 100) : x.cloud;
     let { sight, seen } = x; const g = [1, 2, 3, 4, 6, 9, 12].find(k => Math.max(1, gap) <= k);
     if (sight && near && gap >= 0 && g) { const c = VIS_NOW[g], q = c.b[0] * sight.q + c.b[1] * (Math.log(10) - lnKm(ob.vis)) + (ob.vis < 1000 ? c.b[2] : 0); sight = { ...sight, l: sight.l.map((v, i) => v + near * (c.a[i] + q - v)) }; }
