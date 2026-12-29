@@ -75,7 +75,3 @@ Bulut karşılaştırması METAR'a göredir; yüksek ince bulutlar orada çoğu 
 - Ocak-Ağustos arası ölçülmedi; uygulama her yer için son 45 günden kendi ölçümünü yapıp gösterir.
 - İstasyondan uzaklaştıkça ya da yükseklik farkı büyüdükçe düzeltme bilerek zayıflatılır; o noktadaki hata daha yüksek olabilir.
 - Rüzgâr, kar kalınlığı ve 5 günden ötesi bu çalışmada sınanmadı.
-
-## Saha planı
-
-Yağış olasılığı %25'in altındaki saatler kuru sayılır. Aralık 2026 arşivinde, 07–19 arası, tahminde yağış denmeyen saatlerin bir gün önceden %94,0'ü, iki gün önceden %93,6'sı kuru çıktı. Yağışlı denen saatlerin %59'unda yağış ölçüldü. Bir gün önceden verilen kuru aralıkların (ortalama 10,8 saat) %80'i baştan sona kuru geçti. Rüzgâr, sis, buz, soğuk ve sıcak eşikleri ölçüyle değil, genel kabulle seçildi.

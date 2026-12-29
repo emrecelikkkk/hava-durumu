@@ -35,8 +35,8 @@ async function open(b, broken = [], opt = {}) {
   const b = await chromium.launch(), jobs = [], T = (n, f) => { jobs.push((async () => { try { await f(); console.log('ok', n); } catch (e) { console.log('HATA', n, e.message); process.exitCode = 1; } })()); };
   const has = (p, s, t = 30000) => p.waitForFunction(s => document.body.innerText.includes(s), s, { timeout: t });
   T('normal akış', async () => {
-    const p = await open(b); await has(p, 'Tahmin geçmişte ne kadar tuttu?'); await has(p, 'Hava kalitesi'); await has(p, 'sahada');
-    assert.equal(await p.locator('#live').count(), 0); await p.click('#work [data-day="1"]'); assert.equal(await p.locator('#plan .cells span').count(), 10); await p.selectOption('#w0', '6'); assert.equal(await p.locator('#plan .cells span').count(), 12); assert.match(await p.innerText('#plan'), /Kuvvetli rüzgâr/);
+    const p = await open(b); await has(p, 'Tahmin geçmişte ne kadar tuttu?'); await has(p, 'Hava kalitesi');
+    assert.equal(await p.locator('#live, #work').count(), 0);
     assert.equal(await p.locator('#daylist details').count(), 10); assert.equal(await p.locator('.hour').count() >= 49, true); assert.deepEqual(p.errors, []);
     if (shots) await p.screenshot({ path: shots + '/genis.png', fullPage: true });
     await p.locator('#scrub').focus(); for (let i = 0; i < 6; i++) await p.keyboard.press('ArrowRight'); assert.notEqual(await p.innerText('#when'), 'Şu an');
@@ -49,7 +49,7 @@ async function open(b, broken = [], opt = {}) {
   });
   T('istasyon ve hava kalitesi yok: tahmin yine gelir', async () => { const p = await open(b, ['obs', 'prev', 'air']); await has(p, 'isabet ölçülemedi'); assert.deepEqual(p.errors, []); });
   T('geçmiş tahmin kotası dolu: istasyon ölçümü yine kullanılır', async () => { const p = await open(b, ['prev']); await has(p, 'istasyonu '); await has(p, 'isabet ölçülemedi'); assert.deepEqual(p.errors, []); });
-  T('ana kaynak bozuk: Norveç yedeği', async () => { const p = await open(b, ['om:junk']); await has(p, 'yedek kaynak'); assert.match(await p.innerText('#alerts'), /hamlesi verisi eksik/); assert.match(await p.innerText('#plan'), /tek yedek kaynağa/); assert.doesNotMatch(await p.innerText('#plan'), /94/); assert.deepEqual(p.errors, []); });
+  T('ana kaynak bozuk: Norveç yedeği', async () => { const p = await open(b, ['om:junk']); await has(p, 'yedek kaynak'); assert.match(await p.innerText('#alerts'), /hamlesi verisi eksik/); assert.deepEqual(p.errors, []); });
   T('hepsi çöker: son tahmin, sonra kendiliğinden toparlanma', async () => {
     const p = await open(b); await has(p, 'güncellendi'); p.broken = ['om', 'met', 'obs', 'prev', 'air']; await p.click('#again'); await has(p, 'Bağlantı kurulamadı'); assert.match(await p.innerText('#alerts'), /güncel değil/); assert.doesNotMatch(await p.innerText('#alerts'), /görünmüyor/); assert.notEqual(await p.innerText('#temp'), '–');
     p.broken = []; await p.evaluate(() => dispatchEvent(new Event('online'))); await p.waitForFunction(() => /güncellendi/.test(document.querySelector('#status').innerText)); assert.deepEqual(p.errors, []);
@@ -63,10 +63,10 @@ async function open(b, broken = [], opt = {}) {
   });
   T('istasyon arşivi dolu: anlık ölçüm yine kullanılır', async () => { const p = await open(b, ['arsiv']); await has(p, 'ölçümü: 2,3 km'); assert.deepEqual(p.errors, []); });
   T('konum izlenir: açılışta yenilenir, alınamazsa söylenir', async () => {
-    const p = await open(b, [], { permissions: ['geolocation'], geolocation: { latitude: 36.99, longitude: 35.33 } }); await has(p, 'Bulunduğum yeri izle'); await p.click('#follow'); await p.waitForFunction(() => document.querySelector('h1').textContent === 'Konumum, Adana'); await has(p, 'konumunuz yenilenir');
-    await p.context().setGeolocation({ latitude: 40.6, longitude: 43.1 }); await p.reload(); await p.waitForFunction(() => document.querySelector('h1').textContent === 'Konumum, Kars'); await has(p, 'konumunuz yenilenir');
+    const p = await open(b, [], { permissions: ['geolocation'], geolocation: { latitude: 36.99, longitude: 35.33 } }); await has(p, 'güncellendi'); await p.click('#locate'); await p.waitForFunction(() => document.querySelector('h1').textContent === 'Konumum, Adana'); await has(p, 'güncellendi');
+    await p.context().setGeolocation({ latitude: 40.6, longitude: 43.1 }); await p.reload(); await p.waitForFunction(() => document.querySelector('h1').textContent === 'Konumum, Kars'); await has(p, 'güncellendi');
     await p.context().clearPermissions(); await p.reload(); await has(p, 'Konumunuz şu an alınamadı'); assert.equal(await p.innerText('h1'), 'Konumum, Kars');
-    await p.fill('#q', 'ankara'); await p.waitForTimeout(400); await p.keyboard.press('Enter'); await p.waitForFunction(() => document.querySelector('h1').textContent === 'Ankara'); await p.reload(); await has(p, 'Plan Ankara için'); assert.deepEqual(p.errors, []);
+    await p.fill('#q', 'ankara'); await p.waitForTimeout(400); await p.keyboard.press('Enter'); await p.waitForFunction(() => document.querySelector('h1').textContent === 'Ankara'); await p.reload(); await has(p, 'güncellendi'); assert.equal(await p.innerText('h1'), 'Ankara'); assert.deepEqual(p.errors, []);
   });
   T('hiç veri yok: açık hata iletisi', async () => { const p = await open(b, ['om', 'met', 'obs', 'prev', 'air']); await has(p, 'ulaşılamadı'); assert.match(await p.innerText('#official'), /MeteoUyarı/); await p.click('#unit'); assert.deepEqual(p.errors, []); });
   await Promise.all(jobs); await b.close();

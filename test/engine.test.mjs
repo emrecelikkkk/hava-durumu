@@ -120,9 +120,3 @@ test('kıyafet ekrandaki dereceyle uyumlu', async () => {
   const { outfit } = await import('../src/scene.js'), f = (t, kind = 'cloudy') => outfit({ t, kind, day: true, wind: 5, gust: 5 }).fit;
   assert.equal(f(7.6), 'jacket'); assert.equal(f(7.4), 'winter'); assert.equal(f(14.6), 'sweat'); assert.equal(f(22.4), 'sweat'); assert.equal(f(22.6), 'summer'); assert.equal(f(12, 'rain'), 'rain'); assert.equal(f(12, 'snow'), 'winter');
 });
-test('saha planı: saatler ve en uygun aralık', () => {
-  const row = (i, x = {}) => ({ ts: T0 + i * 3600, t: 15, feels: 15, pop: 5, mm: 0, snowCm: 0, gust: 20, wind: 10, vis: 10000, kind: 'cloudy', ...x });
-  const rows = [row(0, { kind: 'rain', pop: 80, mm: 2 }), row(1, { kind: 'drizzle', pop: 45, mm: .1 }), row(2), row(3), row(4), row(5, { gust: 50 }), row(6, { vis: 400, kind: 'fog' }), row(7, { t: 1, feels: -2 })], h = E.workHours(rows, T0, T0 + 8 * 3600);
-  assert.deepEqual(h.map(x => x.level), [2, 1, 0, 0, 0, 1, 1, 1]); assert.deepEqual(E.bestWindow(h), { level: 0, from: T0 + 2 * 3600, to: T0 + 5 * 3600, all: false });
-  assert.ok(h[7].why.cold); assert.equal(E.bestWindow(h.slice(5)).level, 1); assert.equal(E.bestWindow(h.slice(0, 1)), null);
-});

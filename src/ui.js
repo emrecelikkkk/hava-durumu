@@ -1,4 +1,4 @@
-import { MODELS, sunTimes, moonPhase, warnings, snowLine, workHours, bestWindow } from './engine.js';
+import { MODELS, sunTimes, moonPhase, warnings, snowLine } from './engine.js';
 import { store, load, geocode, dayKeyFor, distance, fold } from './api.js';
 import { PROVINCES, DISTRICTS } from './places.js';
 import { scene, outfit, person, listWords } from './scene.js';
@@ -6,7 +6,7 @@ import { scene, outfit, person, listWords } from './scene.js';
 const $ = id => document.getElementById(id), HOUR = 3600;
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
 const nf = (v, d = 0) => v.toLocaleString('tr-TR', { minimumFractionDigits: d, maximumFractionDigits: d });
-const S = { place: store.get('place') ?? PROVINCES.find(p => p.name === 'İstanbul'), saved: store.get('saved') ?? [], f: store.get('unit') === 'F', d: null, i: 0, lead: 1, run: 0, day: null, hours: store.get('hours') ?? [8, 18], auto: store.get('auto') ?? /^Konumum/.test(store.get('place')?.name ?? ''), seen: 0, lost: false };
+const S = { place: store.get('place') ?? PROVINCES.find(p => p.name === 'İstanbul'), saved: store.get('saved') ?? [], f: store.get('unit') === 'F', d: null, i: 0, lead: 1, run: 0, auto: store.get('auto') ?? /^Konumum/.test(store.get('place')?.name ?? ''), seen: 0, lost: false };
 const deg = t => { const v = Math.round(S.f ? t * 1.8 + 32 : t); return (v === 0 ? 0 : v).toLocaleString('tr-TR').replace('-', '−') + '°'; };
 const delta = (e, d = 1) => nf(S.f ? e * 1.8 : e, d) + '°';
 const same = (a, b) => Math.abs(a.lat - b.lat) < 0.01 && Math.abs(a.lon - b.lon) < 0.01;
@@ -139,30 +139,6 @@ function alertText(w) {
     road: ['Yolda buzlanma riski', `${at} ıslak zemin donabilir. Köprü ve gölgede kalan yollara dikkat.`], heat: ['Aşırı sıcak', `${at} hissedilen ${deg(w.v)}.`], frost: ['Don', `${at} ${deg(w.v)}.`], fog: ['Sis', `${at} görüş 1 km altına düşebilir.`] }[w.type];
 }
 
-// Saha planı: seçilen çalışma saatlerini tek tek değerlendirir.
-const WHY = { thunder: 'Gök gürültülü sağanak', snow: 'Kar', rain: 'Yağmur', maybe: 'Yağış ihtimali', wind: 'Kuvvetli rüzgâr', fog: 'Sis', ice: 'Buzlanma riski', cold: 'Soğuk', heat: 'Sıcak' };
-const span = (a, b) => `${clock(a)}–${clock(b)}`;
-function plan() {
-  const d = S.d; if (!d) return;
-  const [w0, w1] = S.hours, t = now(), dayRows = n => { const k = key(t + n * 86400); return d.hourly.filter(r => key(r.ts) === k && +fmt(r.ts, { hour: '2-digit', hourCycle: 'h23' }) >= w0 && +fmt(r.ts, { hour: '2-digit', hourCycle: 'h23' }) < w1 && r.ts > t - HOUR); };
-  const today = dayRows(0), day = S.day ?? (today.length ? 0 : 1), rows = day ? dayRows(1) : today;
-  $('worktitle').textContent = day ? 'Yarın sahada' : 'Bugün sahada';
-  for (const b of document.querySelectorAll('#work [data-day]')) b.setAttribute('aria-pressed', +b.dataset.day === day);
-  $('where').innerHTML = S.auto ? (S.lost ? '<b>Konumunuz şu an alınamadı.</b> Plan son bilinen yeriniz için.' : 'Plan bulunduğunuz yer için; uygulama açıldıkça konumunuz yenilenir.') : `Plan ${esc(S.place.name)} için. <button type="button" id="follow">Bulunduğum yeri izle</button>`;
-  if (!rows.length) { $('plan').innerHTML = '<p class="say">Bugünkü çalışma saatleriniz bitti.</p>'; return; }
-  const ids = new Set(rows.map(r => r.ts)), h = workHours(d.hourly, rows[0].ts, rows.at(-1).ts + 1).filter(x => ids.has(x.r.ts)), b = bestWindow(h);
-  const say = !b ? 'Uygun bir aralık görünmüyor.' : b.level === 0 ? (b.all ? `${span(b.from, b.to)} arasının tamamı uygun görünüyor.` : `En uygun aralık ${span(b.from, b.to)}.`) : `Sorunsuz aralık yok. Dikkatle çalışılabilecek aralık ${span(b.from, b.to)}.`;
-  const lines = Object.keys(WHY).map(k => {
-    const x = h.filter(q => q.why[k]); if (!x.length) return '';
-    const runs = []; for (const q of x) { const l = runs.at(-1); if (l && l[1] === q.r.ts) l[1] += HOUR; else runs.push([q.r.ts, q.r.ts + HOUR]); }
-    const top = f => Math.max(...x.map(q => f(q.r))), mm = x.reduce((a, q) => a + q.r.mm, 0), cm = x.reduce((a, q) => a + q.r.snowCm, 0);
-    const more = { rain: `en çok %${top(r => r.pop)}, toplam ${nf(mm, 1)} mm`, snow: `en çok %${top(r => r.pop)}${cm >= .5 ? `, toplam ${nf(cm)} cm` : ''}`, thunder: `en çok %${top(r => r.pop)}`, maybe: `en çok %${top(r => r.pop)}`, wind: top(r => r.gust ?? 0) ? `hamle ${nf(top(r => r.gust ?? 0))} km/sa` : `${nf(top(r => r.wind ?? 0))} km/sa`, fog: 'görüş 1 km altına düşebilir', ice: 'ıslak zemin donabilir', cold: `hissedilen ${deg(-top(r => -r.feels))}`, heat: `hissedilen ${deg(top(r => r.feels))}` }[k];
-    return `<li><b>${WHY[k]}:</b> ${runs.map(r => span(...r)).join(', ')}, ${more}</li>`;
-  }).join('');
-  const notes = []; if (d.stale) notes.push('Bu tahmin güncel değil; yola çıkmadan yenileyin.'); if (d.source === 'metno') notes.push('<b>Plan şu an tek yedek kaynağa dayanıyor</b> ve değişebilir. Ana kaynak gelince yenilenir; karar vermeden yeniden bakın.'); if (rows.some(r => r.gust === null)) notes.push('Rüzgâr hamlesi verisi eksik; plan ortalama rüzgâra göre.');
-  if (d.source !== 'metno') notes.push('Geçmiş ölçümde bir gün önceden kuru denen saatlerin yaklaşık %94’ü kuru çıktı. Çıkmadan önce yeniden bakın.');
-  $('plan').innerHTML = `<p class="say">${say}</p><div class="cells" role="img" aria-label="${h.map(q => `${clock(q.r.ts)} ${['uygun', 'dikkat', 'zor'][q.level]}`).join(', ')}">${h.map(q => `<span class="l${q.level}"><i>${['✓', '!', '✕'][q.level]}</i>${fmt(q.r.ts, { hour: '2-digit' })}</span>`).join('')}</div>${lines ? `<ul>${lines}</ul>` : ''}${notes.map(n => `<small>${n}</small>`).join('')}`;
-}
 /* ---------- Çizim ---------- */
 // "Uyarı yok" yalnızca bakılabilen veri için söylenir; eksik ya da eski veri açıkça yazılır.
 function alerts() {
@@ -178,7 +154,7 @@ function alerts() {
 function status() {
   const d = S.d; if (!d) return;
   const h = Math.round((now() - d.at) / HOUR), t = clock(d.at) + (h >= 12 ? ` (${h} saat önce)` : '');
-  $('status').innerHTML = (d.stale ? `<span class="bad">Bağlantı kurulamadı. Gördüğünüz tahmin saat ${t} verisi.</span>` : `Saat ${t} güncellendi`) + ' <button type="button" id="again">Yenile</button>';
+  $('status').innerHTML = (d.stale ? `<span class="bad">Bağlantı kurulamadı. Gördüğünüz tahmin saat ${t} verisi.</span>` : `Saat ${t} güncellendi`) + (S.auto && S.lost ? ' <span class="bad">Konumunuz şu an alınamadı, tahmin son bilinen yeriniz için.</span>' : '') + ' <button type="button" id="again">Yenile</button>';
 }
 function render() {
   const d = S.d; $('hero').classList.remove('wait');
@@ -191,7 +167,7 @@ function render() {
   const left = $('hourlist').scrollLeft; $('hourlist').innerHTML = hours([view[0], ...all.slice(s + 1, s + 49)]); $('hourlist').scrollLeft = left; $('rain').innerHTML = rain(all.slice(s, s + 24));
   const open = [...document.querySelectorAll('details[open]')].map(e => e.dataset.k);
   $('daylist').innerHTML = days(d); for (const e of document.querySelectorAll('details')) e.open = open.includes(e.dataset.k);
-  $('trust').innerHTML = trust(d); $('facts').innerHTML = facts(d); plan();
+  $('trust').innerHTML = trust(d); $('facts').innerHTML = facts(d);
   $('foot').innerHTML = `<p>${d.source === 'metno' ? 'Kaynak: MET Norway (yedek kaynak).' : `Kaynak: Open-Meteo üzerinden ${MODELS.map(m => m.name).join(', ')}. Şu an ${d.count} model kullanılıyor.`} İstasyon ölçümleri: Iowa State Üniversitesi METAR arşivi. Hava kalitesi: CAMS.</p><p>Hiçbir tahmin kesin değildir; üçüncü günden sonra belirsizlik hızla artar. Uçuş, denizcilik ve can güvenliği kararlarında resmî kurumları esas alın.</p>`;
 }
 function chrome() {
@@ -203,12 +179,12 @@ function chrome() {
 async function go(p, { force = false, quiet = false } = {}) {
   const run = ++S.run, moved = !same(p, S.place) || !S.d;
   S.place = p; store.set('place', p); chrome();
-  if (moved) { S.i = 0; $('hero').classList.add('wait'); $('status').textContent = 'Tahmin alınıyor…'; for (const id of ['alerts', 'hourlist', 'rain', 'daylist', 'trust', 'facts', 'range', 'plan', 'where']) $(id).innerHTML = ''; $('story').textContent = $('wear').textContent = ''; $('temp').textContent = '–'; $('cond').textContent = $('feels').textContent = $('when').textContent = ''; view = []; S.d = null; }
+  if (moved) { S.i = 0; $('hero').classList.add('wait'); $('status').textContent = 'Tahmin alınıyor…'; for (const id of ['alerts', 'hourlist', 'rain', 'daylist', 'trust', 'facts', 'range']) $(id).innerHTML = ''; $('story').textContent = $('wear').textContent = ''; $('temp').textContent = '–'; $('cond').textContent = $('feels').textContent = $('when').textContent = ''; view = []; S.d = null; }
   else if (!quiet) $('status').textContent = 'Yenileniyor…';
   try { await load(p, { force, onUpdate: d => { if (run !== S.run) return; S.d = d; render(); } }); }
   catch (e) {
     if (run !== S.run) return; console.error(e); $('hero').classList.remove('wait');
-    if (S.d) { S.d.stale = true; status(); alerts(); plan(); } else { $('status').innerHTML = `<span class="bad">${navigator.onLine === false ? 'İnternet bağlantısı yok.' : 'Hava durumu kaynaklarına ulaşılamadı.'}</span> Bağlantı gelince kendiliğinden yeniden denenecek. <button type="button" id="again">Şimdi dene</button>`; }
+    if (S.d) { S.d.stale = true; status(); alerts(); } else { $('status').innerHTML = `<span class="bad">${navigator.onLine === false ? 'İnternet bağlantısı yok.' : 'Hava durumu kaynaklarına ulaşılamadı.'}</span> Bağlantı gelince kendiliğinden yeniden denenecek. <button type="button" id="again">Şimdi dene</button>`; }
   }
 }
 
@@ -234,24 +210,18 @@ $('q').addEventListener('focus', () => { if (hits.length) list(); });
 const track = on => { S.auto = on; S.lost = false; store.set('auto', on); };
 // quiet: uygulama açılınca kendiliğinden; 1 km'den az yer değişimi yeni tahmin istemez.
 function locate(quiet) {
-  const fail = m => { if (quiet) { S.lost = true; plan(); } else $('status').innerHTML = `<span class="bad">${m}</span>`; };
+  const fail = m => { if (quiet) { S.lost = true; if (S.d) status(); } else $('status').innerHTML = `<span class="bad">${m}</span>`; };
   if (!navigator.geolocation) return fail('Bu tarayıcı konum paylaşmıyor. Yerinizi aramadan seçin.');
   S.seen = now(); if (!quiet) $('status').textContent = 'Konum alınıyor…';
   navigator.geolocation.getCurrentPosition(({ coords: c }) => {
     if (quiet && !S.auto) return; // beklerken başka yer seçildi
     track(true);
-    if (/^Konumum/.test(S.place.name) && distance(c.latitude, c.longitude, S.place.lat, S.place.lon) < 1) { if (S.d) { status(); plan(); } else go(S.place); return; }
+    if (/^Konumum/.test(S.place.name) && distance(c.latitude, c.longitude, S.place.lat, S.place.lon) < 1) { if (S.d) status(); else go(S.place); return; }
     const near = [...PROVINCES, ...DISTRICTS].map(p => [distance(c.latitude, c.longitude, p.lat, p.lon), p]).sort((a, b) => a[0] - b[0])[0];
     go({ name: near[0] < 60 ? `Konumum, ${near[1].name}` : 'Konumum', area: '', lat: +c.latitude.toFixed(3), lon: +c.longitude.toFixed(3), tz: Intl.DateTimeFormat().resolvedOptions().timeZone });
   }, e => fail(e.code === 1 ? 'Konum izni verilmedi. Tarayıcı ayarından izin verin ya da yerinizi arayın.' : 'Konum bulunamadı. Yerinizi aramadan seçin.'), { timeout: 12000, maximumAge: quiet ? 12e4 : 0, enableHighAccuracy: !quiet });
 }
 $('locate').addEventListener('click', () => locate());
-$('where').addEventListener('click', e => { if (e.target.id === 'follow') locate(); });
-$('work').addEventListener('click', e => { const b = e.target.closest('[data-day]'); if (b) { S.day = +b.dataset.day; plan(); } });
-for (const [id, i] of [['w0', 0], ['w1', 1]]) {
-  $(id).innerHTML = [...Array(25)].map((_, h) => h).filter(h => i ? h > 0 : h < 24).map(h => `<option value="${h}">${String(h).padStart(2, '0')}:00</option>`).join(''); $(id).value = S.hours[i];
-  $(id).addEventListener('change', e => { S.hours[i] = +e.target.value; if (S.hours[1] <= S.hours[0]) { if (i) S.hours[0] = S.hours[1] - 1; else S.hours[1] = S.hours[0] + 1; } $('w0').value = S.hours[0]; $('w1').value = S.hours[1]; store.set('hours', S.hours); plan(); });
-}
 $('unit').addEventListener('click', () => { S.f = !S.f; store.set('unit', S.f ? 'F' : 'C'); chrome(); if (S.d) render(); });
 $('save').addEventListener('click', () => { const p = S.place; S.saved = S.saved.some(x => same(x, p)) ? S.saved.filter(x => !same(x, p)) : [...S.saved, p]; store.set('saved', S.saved); chrome(); });
 $('saved').addEventListener('click', e => { const b = e.target.closest('button'); if (b) { track(false); go(S.saved[+b.dataset.i]); } });
