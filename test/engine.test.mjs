@@ -128,5 +128,11 @@ test('tahmin ölçümden sonra başlasa da istasyon ölçümü kullanılır', ()
 test('istasyon düz yağmur ölçüyorsa karla karışık denmez', () => {
   const row = i => ({ ts: T0 + i * 3600, t: 2.8, lo: 1, hi: 4, rh: 95, wind: 5, gust: 10, pop: 90, mm: 1, snowCm: 0, snowy: 0.4, ice: 0, thunder: 0, cloud: 100, day: true, sight: null, seen: null });
   const f = rain => E.nudge([0, 1, 2].map(row), { ts: T0, t: 2.8, vis: 6000, cloud: 100, rain, snow: false, near: 1 }, T0 + 600, 1)[0].kind;
-  assert.equal(f(true), 'rain'); assert.equal(f(false), 'sleet');
+  assert.equal(f(true), 'rain'); assert.equal(f(null), 'sleet');
+});
+test('şu an: yakın taze istasyon kuru diyorsa yağış yazılmaz, yağış diyorsa yazılır', () => {
+  const row = i => ({ ts: T0 + i * 3600, t: 9, lo: 7, hi: 11, rh: 85, wind: 5, gust: 10, pop: 85, wetAt: 35, mm: 1, snowCm: 0, snowy: 0, ice: 0, thunder: 0, cloud: 100, day: true, sight: null, seen: null });
+  const f = (rain, pop, km) => E.nudge([0, 1, 2].map(i => ({ ...row(i), pop })), { ts: T0 - 600, t: 9, vis: 10000, cloud: 100, rain, snow: false, near: 1 }, T0 + 600, E.transferFactor(km, 0));
+  assert.equal(f(false, 85, 5)[0].kind, 'cloudy'); assert.equal(f(false, 95, 5)[1].kind, 'rain'); // sonraki saatte beklenen yağış silinmez
+  assert.equal(f(true, 3, 5)[0].kind, 'rain'); assert.equal(f(false, 95, 100)[0].kind, 'rain'); // uzak istasyon karar vermez
 });

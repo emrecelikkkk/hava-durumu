@@ -75,3 +75,16 @@ Bulut karşılaştırması METAR'a göredir; yüksek ince bulutlar orada çoğu 
 - Ocak-Ağustos arası ölçülmedi; uygulama her yer için son 45 günden kendi ölçümünü yapıp gösterir.
 - İstasyondan uzaklaştıkça ya da yükseklik farkı büyüdükçe düzeltme bilerek zayıflatılır; o noktadaki hata daha yüksek olabilir.
 - Rüzgâr, kar kalınlığı ve 5 günden ötesi bu çalışmada sınanmadı.
+
+## Şu an yağıyor mu
+
+Kasım–Aralık 2026 arşivinde art arda gelen istasyon raporları eşleştirildi: bir önceki rapor ve bir gün önceki tahmin bilinirken, sonraki raporda yağış var mı? Kural değişmeden önce ve sonra, istasyonun yanında:
+
+| Raporun yaşı | | Yakalanan yağış | Yazılan yağışın yanlış çıkanı | Doğru an |
+|---|---|---|---|---|
+| 15–45 dk | önce | %82 | %25 | %93,5 |
+| 15–45 dk | sonra | %79 | %20 | %94,1 |
+| 45–110 dk | önce | %70 | %32 | %92,0 |
+| 45–110 dk | sonra | %68 | %29 | %92,4 |
+
+Taze rapor "kuru" derken eski kuralın yazdığı yağışın %69'u yanlıştı; artık yazılmıyor. Bedeli: rapordan sonra yeni başlayan yağış, sonraki rapora kadar "şu an" satırında görünmez. Sonraki saatlerin tahmini değişmedi. Katsayılar bütün istasyonlarla bulundu; istasyonlar ikiye bölünerek yapılan sınamada sonuç neredeyse aynıydı.

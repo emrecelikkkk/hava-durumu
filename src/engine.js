@@ -348,6 +348,12 @@ function popNow(pop, raining, hours) {
   const p = clamp(pop / 100, 0.01, 0.99);
   return chance(POP_NOW[k], [1, Math.log(p / (1 - p)), raining ? 1 : 0]);
 }
+// "Şu an" için aynı hesap, raporun yaşına göre (dakika üst sınırı): saatlik yerine rapor rapor eşleştirildi.
+const POP_AGE = [[40, [-1.82, 0.66, 3.63]], [75, [-1.42, 0.70, 2.71]], [120, [-1.36, 0.73, 2.39]]];
+function popAge(pop, raining, minutes) {
+  const p = clamp(pop / 100, 0.01, 0.99);
+  return chance(POP_AGE.find(x => minutes <= x[0])?.[1] ?? POP_AGE.at(-1)[1], [1, Math.log(p / (1 - p)), raining ? 1 : 0]);
+}
 // Son istasyon ölçümü ile tahmin arasındaki fark ilk saatlere sönerek eklenir.
 export function nudge(rows, ob, now, transfer, p = TUNING) {
   if (!ob || now - ob.ts > 2 * HOUR || !ok(ob.t)) return rows;
@@ -355,7 +361,7 @@ export function nudge(rows, ob, now, transfer, p = TUNING) {
   const t0 = Math.max(ob.ts, rows[0]?.ts ?? 0);
   const f = at(rows, t0, 't');
   if (f === null) return rows;
-  const r = clamp(ob.t - f, -6, 6) * transfer;
+  const most = (ob.near ?? 0) >= 0.7 ? 10 : 6, r = clamp(ob.t - f, -most, most) * transfer; // istasyonun hemen yanında daha büyük farka da güvenilir
   const c0 = ok(ob.cloud) ? at(rows, t0, 'cloud') : null, sky = c0 === null ? 0 : (ob.cloud - c0) * transfer;
   const near = ok(ob.vis) ? ob.near ?? 0 : 0; // sis yereldir: ölçümün payı uzaklıkla hızla azalır
   return rows.map(x => {
@@ -363,8 +369,12 @@ export function nudge(rows, ob, now, transfer, p = TUNING) {
     const d = r * Math.exp(-Math.max(0, x.ts - ob.ts) / HOUR / p.nudgeHours);
     // Aradaki tam saat sayısı: katsayılar saat saat eşleştirilerek bulundu.
     const gap = Math.floor(x.ts / HOUR) - Math.floor(ob.ts / HOUR), current = x.ts <= now && now < x.ts + HOUR;
-    let pop = typeof ob.rain === 'boolean' && gap >= 0 ? Math.round(x.pop + transfer * (popNow(x.pop, ob.rain, Math.max(1, gap)) - x.pop)) : x.pop;
-    if (current && ob.rain && now - ob.ts < 0.75 * HOUR && transfer >= 0.6) pop = Math.max(pop, 90); // yakın istasyon şu an yağış bildiriyor
+    let pop = x.pop;
+    if (typeof ob.rain === 'boolean' && gap >= 0) {
+      pop = Math.round(x.pop + transfer * ((current ? popAge(x.pop, ob.rain, (now - ob.ts) / 60) : popNow(x.pop, ob.rain, Math.max(1, gap))) - x.pop));
+      // Yakın ve taze ölçüm varken "şu an" için ona uymak, tahmine uymaktan isabetlidir.
+      if (current && now - ob.ts < 0.75 * HOUR && transfer >= 0.6) pop = ob.rain ? Math.max(pop, x.wetAt ?? 40) : Math.min(pop, (x.wetAt ?? 40) - 1);
+    }
     const soon = x.ts - ob.ts < 3 * HOUR;
     // Düz yağmur ölçülüyorsa sonraki saatlerde kara dönme payı düşüktür (arşiv: 1,5–3 derecede %6–15).
     const snowy = soon && ob.snow ? Math.max(x.snowy, transfer) : soon && ob.rain ? x.snowy - transfer * Math.max(0, x.snowy - 0.15) : x.snowy;
