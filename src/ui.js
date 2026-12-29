@@ -159,8 +159,8 @@ function plan() {
     const more = { rain: `en çok %${top(r => r.pop)}, toplam ${nf(mm, 1)} mm`, snow: `en çok %${top(r => r.pop)}${cm >= .5 ? `, toplam ${nf(cm)} cm` : ''}`, thunder: `en çok %${top(r => r.pop)}`, maybe: `en çok %${top(r => r.pop)}`, wind: top(r => r.gust ?? 0) ? `hamle ${nf(top(r => r.gust ?? 0))} km/sa` : `${nf(top(r => r.wind ?? 0))} km/sa`, fog: 'görüş 1 km altına düşebilir', ice: 'ıslak zemin donabilir', cold: `hissedilen ${deg(-top(r => -r.feels))}`, heat: `hissedilen ${deg(top(r => r.feels))}` }[k];
     return `<li><b>${WHY[k]}:</b> ${runs.map(r => span(...r)).join(', ')}, ${more}</li>`;
   }).join('');
-  const notes = []; if (d.stale) notes.push('Bu tahmin güncel değil; yola çıkmadan yenileyin.'); if (rows.some(r => r.gust === null)) notes.push('Rüzgâr hamlesi verisi eksik; plan ortalama rüzgâra göre.');
-  notes.push('Geçmiş ölçümde bir gün önceden kuru denen saatlerin yaklaşık %94’ü kuru çıktı. Çıkmadan önce yeniden bakın.');
+  const notes = []; if (d.stale) notes.push('Bu tahmin güncel değil; yola çıkmadan yenileyin.'); if (d.source === 'metno') notes.push('<b>Plan şu an tek yedek kaynağa dayanıyor</b> ve değişebilir. Ana kaynak gelince yenilenir; karar vermeden yeniden bakın.'); if (rows.some(r => r.gust === null)) notes.push('Rüzgâr hamlesi verisi eksik; plan ortalama rüzgâra göre.');
+  if (d.source !== 'metno') notes.push('Geçmiş ölçümde bir gün önceden kuru denen saatlerin yaklaşık %94’ü kuru çıktı. Çıkmadan önce yeniden bakın.');
   $('plan').innerHTML = `<p class="say">${say}</p><div class="cells" role="img" aria-label="${h.map(q => `${clock(q.r.ts)} ${['uygun', 'dikkat', 'zor'][q.level]}`).join(', ')}">${h.map(q => `<span class="l${q.level}"><i>${['✓', '!', '✕'][q.level]}</i>${fmt(q.r.ts, { hour: '2-digit' })}</span>`).join('')}</div>${lines ? `<ul>${lines}</ul>` : ''}${notes.map(n => `<small>${n}</small>`).join('')}`;
 }
 /* ---------- Çizim ---------- */

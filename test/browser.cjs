@@ -49,7 +49,7 @@ async function open(b, broken = [], opt = {}) {
   });
   T('istasyon ve hava kalitesi yok: tahmin yine gelir', async () => { const p = await open(b, ['obs', 'prev', 'air']); await has(p, 'isabet ölçülemedi'); assert.deepEqual(p.errors, []); });
   T('geçmiş tahmin kotası dolu: istasyon ölçümü yine kullanılır', async () => { const p = await open(b, ['prev']); await has(p, 'istasyonu '); await has(p, 'isabet ölçülemedi'); assert.deepEqual(p.errors, []); });
-  T('ana kaynak bozuk: Norveç yedeği', async () => { const p = await open(b, ['om:junk']); await has(p, 'yedek kaynak'); assert.match(await p.innerText('#alerts'), /hamlesi verisi eksik/); assert.deepEqual(p.errors, []); });
+  T('ana kaynak bozuk: Norveç yedeği', async () => { const p = await open(b, ['om:junk']); await has(p, 'yedek kaynak'); assert.match(await p.innerText('#alerts'), /hamlesi verisi eksik/); assert.match(await p.innerText('#plan'), /tek yedek kaynağa/); assert.doesNotMatch(await p.innerText('#plan'), /94/); assert.deepEqual(p.errors, []); });
   T('hepsi çöker: son tahmin, sonra kendiliğinden toparlanma', async () => {
     const p = await open(b); await has(p, 'güncellendi'); p.broken = ['om', 'met', 'obs', 'prev', 'air']; await p.click('#again'); await has(p, 'Bağlantı kurulamadı'); assert.match(await p.innerText('#alerts'), /güncel değil/); assert.doesNotMatch(await p.innerText('#alerts'), /görünmüyor/); assert.notEqual(await p.innerText('#temp'), '–');
     p.broken = []; await p.evaluate(() => dispatchEvent(new Event('online'))); await p.waitForFunction(() => /güncellendi/.test(document.querySelector('#status').innerText)); assert.deepEqual(p.errors, []);
