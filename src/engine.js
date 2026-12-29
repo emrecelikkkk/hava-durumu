@@ -435,3 +435,27 @@ export function snowLine(rows, elev, now) {
   for (const r of rows) if (r.ts >= now - HOUR && r.ts < now + 24 * HOUR && r.pop >= 40) { const m = elev + (r.t - 2.2) / 0.0065; if (!best || m < best.m) best = { m, ts: r.ts }; }
   return best && { ts: best.ts, lo: Math.max(0, best.m - 300), hi: best.m + 300, here: elev >= best.m + 300 ? 'snow' : elev <= best.m - 300 ? 'rain' : 'both' };
 }
+/* ---------- Saha planı ---------- */
+// Her saat: 0 uygun, 1 dikkat, 2 zor. Nedenler ayrı ayrı tutulur ki ekranda saatleriyle yazılsın.
+const RAINY = ['drizzle', 'rain', 'heavy', 'sleet', 'snow', 'thunder'];
+export function workHours(rows, from, to) {
+  return rows.filter(r => r.ts >= from && r.ts < to).map(r => {
+    const why = {}, add = (k, level) => { why[k] = level; }, wet = RAINY.includes(r.kind);
+    if (r.kind === 'thunder') add('thunder', 2);
+    if (wet && (r.kind === 'snow' || r.kind === 'sleet')) add('snow', 2); else if (wet) add('rain', r.mm >= 1 || r.kind === 'heavy' ? 2 : 1); else if (r.pop >= 25) add('maybe', 1);
+    if (ok(r.gust) ? r.gust >= 45 : r.wind >= 30) add('wind', (r.gust ?? 0) >= 62 || r.wind >= 45 ? 2 : 1);
+    if (ok(r.vis) && r.vis < 1000) add('fog', 1);
+    if (r.t <= 1.5 && rows.some(q => q.ts <= r.ts && q.ts >= r.ts - 6 * HOUR && q.pop >= 40)) add('ice', 1);
+    if (r.feels <= 0) add('cold', r.feels <= -10 ? 2 : 1); else if (r.feels >= 32) add('heat', r.feels >= 38 ? 2 : 1);
+    return { r, why, level: Math.max(0, ...Object.values(why)) };
+  });
+}
+// En uzun kesintisiz aralık; önce tam uygun saatler (en az 2), yoksa dikkatle çalışılabilecekler.
+export function bestWindow(hours) {
+  for (const max of [0, 1]) {
+    let best = null, run = [];
+    for (const h of [...hours, null]) if (h && h.level <= max) run.push(h); else { if (run.length >= Math.min(2, hours.length) && run.length > (best?.length ?? 0)) best = run; run = []; }
+    if (best) return { level: max, from: best[0].r.ts, to: best.at(-1).r.ts + HOUR, all: best.length === hours.length };
+  }
+  return null;
+}

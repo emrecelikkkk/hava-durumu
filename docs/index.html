@@ -118,7 +118,9 @@ summary .ic{margin:0;width:36px;height:36px}summary b{font-weight:600;display:bl
 summary::after{content:'';width:8px;height:8px;border:solid var(--soft);border-width:0 2px 2px 0;transform:rotate(45deg);justify-self:center}details[open] summary::after{transform:rotate(-135deg)}
 .open{padding:2px 0 16px}.open>p{color:var(--soft);margin-bottom:10px;font-size:16px}.eight{display:grid;grid-template-columns:repeat(4,1fr);row-gap:10px}.eight .hour{width:auto}
 #trust p{color:var(--soft)}#trust p+p{margin-top:8px}#trust .ob{color:#fff;font-weight:600;margin-bottom:12px}#trust .err1{font-size:60px;line-height:1.05;font-weight:300;color:#fff;letter-spacing:-.03em}#trust small{display:block;margin-top:10px;font-size:14px;color:var(--soft)}
-#live h3{font-size:16px;font-weight:600;color:var(--soft);margin:14px 0 2px}#live div{display:grid;grid-template-columns:1fr auto;gap:0 12px;padding:9px 0;border-bottom:1px solid var(--line)}#live div b{font-weight:600}#live div span{font-weight:600;text-align:right}#live small{grid-column:1/-1;color:var(--soft);font-size:15px}#live>small{display:block;font-size:14px;margin-top:12px}
+#work{grid-column:1/-1}#work .top{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:12px}#work h2{margin:0}.tabs.two{grid-template-columns:1fr 1fr;margin:0;width:190px}
+#plan .say{font-size:22px;line-height:1.3;font-weight:650}#plan .cells{display:flex;gap:3px;margin:14px 0}#plan .cells span{flex:1;min-width:0;text-align:center;font-size:14px;color:var(--soft)}#plan .cells i{display:grid;place-items:center;height:38px;border-radius:9px;font-style:normal;font-weight:800;font-size:17px;margin-bottom:3px;color:#0b2415;background:#7fd8a0}#plan .cells .l1 i{background:#ffc85c;color:#3a2600}#plan .cells .l2 i{background:#c5321d;color:#fff}
+#plan ul{list-style:none;padding:0;margin:0;display:grid;gap:7px}#plan li b{font-weight:650}#plan small,#where{display:block;font-size:14px;color:var(--soft);margin-top:10px}#work .set{display:flex;align-items:center;gap:6px;white-space:nowrap;margin-top:14px;color:var(--soft)}#work select{font:inherit;color:#fff;background:#0000002e;border:1px solid var(--line);border-radius:12px;min-height:44px;padding:0 6px}#work option{color:#111}#where button{min-height:44px;margin-top:6px}
 .tabs{display:grid;grid-template-columns:repeat(4,1fr);gap:4px;margin:14px 0 10px;background:#0000002e;border-radius:22px;padding:3px}.tabs button{border:0;border-radius:20px;min-height:44px;padding:0;background:none}.tabs button[aria-pressed=true]{background:#fff;color:#14294a;font-weight:650}
 .err2{display:grid;grid-template-columns:112px 1fr 42px;gap:10px;align-items:center;min-height:29px;font-size:16px}.err2 i{display:block;height:9px;background:#ffffff7a;border-radius:5px}.err2.us{font-weight:700}.err2.us i{background:var(--sun);height:14px;border-radius:7px}.err2 span:last-child{text-align:right;font-weight:600}
 #facts{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px}#facts>div{padding:16px 18px}#facts dt{color:var(--soft);font-size:16px}#facts dd{font-size:27px;line-height:1.25;font-weight:550}#facts dd+dd{font-size:15px;line-height:1.35;font-weight:400;color:var(--soft);margin-top:4px}
@@ -155,16 +157,17 @@ footer{font-size:14px;background:var(--glass);border-radius:20px;padding:14px 18
   <div id="slide"><label for="scrub">Saati kaydırın, gökyüzü ve kıyafet değişsin</label><input id="scrub" type="range" min="0" max="24" value="0"></div>
 </header>
 <main>
+  <section id="work" class="card"><div class="top"><h2 id="worktitle">Saha planı</h2><div class="tabs two" role="group" aria-label="Gün"><button type="button" data-day="0">Bugün</button><button type="button" data-day="1">Yarın</button></div></div><div id="plan" aria-live="polite"></div>
+    <p class="set"><label for="w0">Çalışma saatim</label> <select id="w0" aria-label="Başlangıç saati"></select> – <select id="w1" aria-label="Bitiş saati"></select></p><p id="where"></p></section>
   <section id="brief" class="card"><h2>Kısa özet</h2><p id="story"></p><p id="wear"></p><div id="alerts"></div><p id="official">Resmî uyarılar bu uygulamada görünmez, denizdeki fırtına da hesaplanmaz. <span>Meteoroloji’nin uyarıları için <a href="https://www.mgm.gov.tr/meteouyari/turkiye.aspx" rel="noopener" target="_blank">MeteoUyarı</a> sayfasına bakın, kendi uygulamasının bildirimlerini açık tutun.</span></p></section>
   <section id="rain" class="card"></section>
   <section id="hours" class="card"><h2>Saat saat</h2><div class="scroll" id="hourlist" tabindex="0" role="group" aria-label="48 saatlik tahmin, yana kaydırılabilir"></div></section>
   <section id="days" class="card"><h2>Önümüzdeki günler</h2><div id="daylist"></div></section>
   <section id="trust" class="card"></section>
-  <section id="live" class="card" hidden></section>
   <dl id="facts" aria-label="Şu anki ayrıntılar"></dl>
   <footer id="foot"></footer>
 </main>
-<script type="module">const { MODELS, LEADS, TUNING, clean, median, nearestLead, fitModel, pairUp, fitAll, weights, learn, blend, backtest, feelsLike, dewPoint, sunElevation, sunTimes, moonPhase, dimness, condition, buildHourly, at, nudge, transferFactor, buildDaily, warnings, snowLine } = (() => {
+<script type="module">const { MODELS, LEADS, TUNING, clean, median, nearestLead, fitModel, pairUp, fitAll, weights, learn, blend, backtest, feelsLike, dewPoint, sunElevation, sunTimes, moonPhase, dimness, condition, buildHourly, at, nudge, transferFactor, buildDaily, warnings, snowLine, workHours, bestWindow } = (() => {
 // Tahmin motoru: saf fonksiyonlar, ağ ve ekran yok. Tarayıcıda ve Node'da aynı kod çalışır.
 // Zamanlar saat başına hizalı epoch saniyesidir; sıcaklık °C, rüzgâr km/sa, yağış mm.
 
@@ -602,8 +605,32 @@ function snowLine(rows, elev, now) {
   for (const r of rows) if (r.ts >= now - HOUR && r.ts < now + 24 * HOUR && r.pop >= 40) { const m = elev + (r.t - 2.2) / 0.0065; if (!best || m < best.m) best = { m, ts: r.ts }; }
   return best && { ts: best.ts, lo: Math.max(0, best.m - 300), hi: best.m + 300, here: elev >= best.m + 300 ? 'snow' : elev <= best.m - 300 ? 'rain' : 'both' };
 }
+/* ---------- Saha planı ---------- */
+// Her saat: 0 uygun, 1 dikkat, 2 zor. Nedenler ayrı ayrı tutulur ki ekranda saatleriyle yazılsın.
+const RAINY = ['drizzle', 'rain', 'heavy', 'sleet', 'snow', 'thunder'];
+function workHours(rows, from, to) {
+  return rows.filter(r => r.ts >= from && r.ts < to).map(r => {
+    const why = {}, add = (k, level) => { why[k] = level; }, wet = RAINY.includes(r.kind);
+    if (r.kind === 'thunder') add('thunder', 2);
+    if (wet && (r.kind === 'snow' || r.kind === 'sleet')) add('snow', 2); else if (wet) add('rain', r.mm >= 1 || r.kind === 'heavy' ? 2 : 1); else if (r.pop >= 25) add('maybe', 1);
+    if (ok(r.gust) ? r.gust >= 45 : r.wind >= 30) add('wind', (r.gust ?? 0) >= 62 || r.wind >= 45 ? 2 : 1);
+    if (ok(r.vis) && r.vis < 1000) add('fog', 1);
+    if (r.t <= 1.5 && rows.some(q => q.ts <= r.ts && q.ts >= r.ts - 6 * HOUR && q.pop >= 40)) add('ice', 1);
+    if (r.feels <= 0) add('cold', r.feels <= -10 ? 2 : 1); else if (r.feels >= 32) add('heat', r.feels >= 38 ? 2 : 1);
+    return { r, why, level: Math.max(0, ...Object.values(why)) };
+  });
+}
+// En uzun kesintisiz aralık; önce tam uygun saatler (en az 2), yoksa dikkatle çalışılabilecekler.
+function bestWindow(hours) {
+  for (const max of [0, 1]) {
+    let best = null, run = [];
+    for (const h of [...hours, null]) if (h && h.level <= max) run.push(h); else { if (run.length >= Math.min(2, hours.length) && run.length > (best?.length ?? 0)) best = run; run = []; }
+    if (best) return { level: max, from: best[0].r.ts, to: best.at(-1).r.ts + HOUR, all: best.length === hours.length };
+  }
+  return null;
+}
 
-return { MODELS, LEADS, TUNING, clean, median, nearestLead, fitModel, pairUp, fitAll, weights, learn, blend, backtest, feelsLike, dewPoint, sunElevation, sunTimes, moonPhase, dimness, condition, buildHourly, at, nudge, transferFactor, buildDaily, warnings, snowLine };
+return { MODELS, LEADS, TUNING, clean, median, nearestLead, fitModel, pairUp, fitAll, weights, learn, blend, backtest, feelsLike, dewPoint, sunElevation, sunTimes, moonPhase, dimness, condition, buildHourly, at, nudge, transferFactor, buildDaily, warnings, snowLine, workHours, bestWindow };
 })();
 const { STATIONS } = (() => {
 // METAR istasyonları: [kod, ad, enlem, boylam, yükseklik m]. Kaynak: Iowa State Üniversitesi, AZOS ağı.
@@ -7050,7 +7077,7 @@ return { scene, outfit, listWords, person };
 const $ = id => document.getElementById(id), HOUR = 3600;
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
 const nf = (v, d = 0) => v.toLocaleString('tr-TR', { minimumFractionDigits: d, maximumFractionDigits: d });
-const S = { place: store.get('place') ?? PROVINCES.find(p => p.name === 'İstanbul'), saved: store.get('saved') ?? [], f: store.get('unit') === 'F', d: null, i: 0, lead: 1, run: 0 };
+const S = { place: store.get('place') ?? PROVINCES.find(p => p.name === 'İstanbul'), saved: store.get('saved') ?? [], f: store.get('unit') === 'F', d: null, i: 0, lead: 1, run: 0, day: null, hours: store.get('hours') ?? [8, 18], auto: store.get('auto') ?? /^Konumum/.test(store.get('place')?.name ?? ''), seen: 0, lost: false };
 const deg = t => { const v = Math.round(S.f ? t * 1.8 + 32 : t); return (v === 0 ? 0 : v).toLocaleString('tr-TR').replace('-', '−') + '°'; };
 const delta = (e, d = 1) => nf(S.f ? e * 1.8 : e, d) + '°';
 const same = (a, b) => Math.abs(a.lat - b.lat) < 0.01 && Math.abs(a.lon - b.lon) < 0.01;
@@ -7183,14 +7210,29 @@ function alertText(w) {
     road: ['Yolda buzlanma riski', `${at} ıslak zemin donabilir. Köprü ve gölgede kalan yollara dikkat.`], heat: ['Aşırı sıcak', `${at} hissedilen ${deg(w.v)}.`], frost: ['Don', `${at} ${deg(w.v)}.`], fog: ['Sis', `${at} görüş 1 km altına düşebilir.`] }[w.type];
 }
 
-// Yalnızca gerçek ölçümler: 90 dakikadan eskisi gösterilmez.
-function measured() {
-  const box = $('live'); box.hidden = S.place.tz !== 'Europe/Istanbul' || S.live === undefined; if (box.hidden) return;
-  const t = now(), all = (S.live ?? []).filter(o => t - o.ts < 5400 && o.ts < t + 600), by = f => all.reduce((a, b) => f(b) > f(a) ? b : a);
-  if (all.length < 5) { box.innerHTML = '<h2>Şu an ölçülen</h2><p>İstasyon ölçümleri şu an alınamıyor.</p>'; return; }
-  const row = (o, val, what = '') => `<div><b>${esc(o.name)}</b><span>${val}</span><small>${[what, o.snow ? 'kar yağıyor' : o.rain ? 'yağmur yağıyor' : '', o.vis !== null && o.vis < 5000 ? `${o.vis < 1000 ? 'sis' : 'pus'}, görüş ${far(o.vis)}` : '', `saat ${clock(o.ts)}`].filter(Boolean).join(', ')}</small></div>`;
-  const near = all.map(o => ({ ...o, km: distance(S.place.lat, S.place.lon, o.lat, o.lon) })).filter(o => o.km < 80).sort((a, b) => a.km - b.km).slice(0, 3), wind = o => Math.max(o.wind ?? 0, o.gust ?? 0), hot = by(o => o.t), cold = by(o => -o.t), blow = by(wind);
-  box.innerHTML = `<h2>Şu an ölçülen</h2>${near.length ? '<h3>Çevreniz</h3>' + near.map(o => row(o, deg(o.t), `${nf(o.km)} km uzakta`)).join('') : ''}<h3>Türkiye</h3>${row(hot, deg(hot.t), 'en sıcak')}${row(cold, deg(cold.t), 'en soğuk')}${row(blow, `${nf(wind(blow))} km/sa`, 'en rüzgârlı')}<small>${all.length} istasyonun ${all.filter(o => o.rain).length} tanesi yağış bildiriyor${all.some(o => o.snow) ? `, ${all.filter(o => o.snow).length} tanesinde kar var` : ''}. Bunlar tahmin değil, havalimanı istasyonlarının son 90 dakikadaki ölçümleri.</small>`;
+// Saha planı: seçilen çalışma saatlerini tek tek değerlendirir.
+const WHY = { thunder: 'Gök gürültülü sağanak', snow: 'Kar', rain: 'Yağmur', maybe: 'Yağış ihtimali', wind: 'Kuvvetli rüzgâr', fog: 'Sis', ice: 'Buzlanma riski', cold: 'Soğuk', heat: 'Sıcak' };
+const span = (a, b) => `${clock(a)}–${clock(b)}`;
+function plan() {
+  const d = S.d; if (!d) return;
+  const [w0, w1] = S.hours, t = now(), dayRows = n => { const k = key(t + n * 86400); return d.hourly.filter(r => key(r.ts) === k && +fmt(r.ts, { hour: '2-digit', hourCycle: 'h23' }) >= w0 && +fmt(r.ts, { hour: '2-digit', hourCycle: 'h23' }) < w1 && r.ts > t - HOUR); };
+  const today = dayRows(0), day = S.day ?? (today.length ? 0 : 1), rows = day ? dayRows(1) : today;
+  $('worktitle').textContent = day ? 'Yarın sahada' : 'Bugün sahada';
+  for (const b of document.querySelectorAll('#work [data-day]')) b.setAttribute('aria-pressed', +b.dataset.day === day);
+  $('where').innerHTML = S.auto ? (S.lost ? '<b>Konumunuz şu an alınamadı.</b> Plan son bilinen yeriniz için.' : 'Plan bulunduğunuz yer için; uygulama açıldıkça konumunuz yenilenir.') : `Plan ${esc(S.place.name)} için. <button type="button" id="follow">Bulunduğum yeri izle</button>`;
+  if (!rows.length) { $('plan').innerHTML = '<p class="say">Bugünkü çalışma saatleriniz bitti.</p>'; return; }
+  const ids = new Set(rows.map(r => r.ts)), h = workHours(d.hourly, rows[0].ts, rows.at(-1).ts + 1).filter(x => ids.has(x.r.ts)), b = bestWindow(h);
+  const say = !b ? 'Uygun bir aralık görünmüyor.' : b.level === 0 ? (b.all ? `${span(b.from, b.to)} arasının tamamı uygun görünüyor.` : `En uygun aralık ${span(b.from, b.to)}.`) : `Sorunsuz aralık yok. Dikkatle çalışılabilecek aralık ${span(b.from, b.to)}.`;
+  const lines = Object.keys(WHY).map(k => {
+    const x = h.filter(q => q.why[k]); if (!x.length) return '';
+    const runs = []; for (const q of x) { const l = runs.at(-1); if (l && l[1] === q.r.ts) l[1] += HOUR; else runs.push([q.r.ts, q.r.ts + HOUR]); }
+    const top = f => Math.max(...x.map(q => f(q.r))), mm = x.reduce((a, q) => a + q.r.mm, 0), cm = x.reduce((a, q) => a + q.r.snowCm, 0);
+    const more = { rain: `en çok %${top(r => r.pop)}, toplam ${nf(mm, 1)} mm`, snow: `en çok %${top(r => r.pop)}${cm >= .5 ? `, toplam ${nf(cm)} cm` : ''}`, thunder: `en çok %${top(r => r.pop)}`, maybe: `en çok %${top(r => r.pop)}`, wind: top(r => r.gust ?? 0) ? `hamle ${nf(top(r => r.gust ?? 0))} km/sa` : `${nf(top(r => r.wind ?? 0))} km/sa`, fog: 'görüş 1 km altına düşebilir', ice: 'ıslak zemin donabilir', cold: `hissedilen ${deg(-top(r => -r.feels))}`, heat: `hissedilen ${deg(top(r => r.feels))}` }[k];
+    return `<li><b>${WHY[k]}:</b> ${runs.map(r => span(...r)).join(', ')}, ${more}</li>`;
+  }).join('');
+  const notes = []; if (d.stale) notes.push('Bu tahmin güncel değil; yola çıkmadan yenileyin.'); if (rows.some(r => r.gust === null)) notes.push('Rüzgâr hamlesi verisi eksik; plan ortalama rüzgâra göre.');
+  notes.push('Geçmiş ölçümde bir gün önceden kuru denen saatlerin yaklaşık %94’ü kuru çıktı. Çıkmadan önce yeniden bakın.');
+  $('plan').innerHTML = `<p class="say">${say}</p><div class="cells" role="img" aria-label="${h.map(q => `${clock(q.r.ts)} ${['uygun', 'dikkat', 'zor'][q.level]}`).join(', ')}">${h.map(q => `<span class="l${q.level}"><i>${['✓', '!', '✕'][q.level]}</i>${fmt(q.r.ts, { hour: '2-digit' })}</span>`).join('')}</div>${lines ? `<ul>${lines}</ul>` : ''}${notes.map(n => `<small>${n}</small>`).join('')}`;
 }
 /* ---------- Çizim ---------- */
 // "Uyarı yok" yalnızca bakılabilen veri için söylenir; eksik ya da eski veri açıkça yazılır.
@@ -7220,7 +7262,7 @@ function render() {
   const left = $('hourlist').scrollLeft; $('hourlist').innerHTML = hours([view[0], ...all.slice(s + 1, s + 49)]); $('hourlist').scrollLeft = left; $('rain').innerHTML = rain(all.slice(s, s + 24));
   const open = [...document.querySelectorAll('details[open]')].map(e => e.dataset.k);
   $('daylist').innerHTML = days(d); for (const e of document.querySelectorAll('details')) e.open = open.includes(e.dataset.k);
-  $('trust').innerHTML = trust(d); $('facts').innerHTML = facts(d); measured();
+  $('trust').innerHTML = trust(d); $('facts').innerHTML = facts(d); plan();
   $('foot').innerHTML = `<p>${d.source === 'metno' ? 'Kaynak: MET Norway (yedek kaynak).' : `Kaynak: Open-Meteo üzerinden ${MODELS.map(m => m.name).join(', ')}. Şu an ${d.count} model kullanılıyor.`} İstasyon ölçümleri: Iowa State Üniversitesi METAR arşivi. Hava kalitesi: CAMS.</p><p>Hiçbir tahmin kesin değildir; üçüncü günden sonra belirsizlik hızla artar. Uçuş, denizcilik ve can güvenliği kararlarında resmî kurumları esas alın.</p>`;
 }
 function chrome() {
@@ -7232,13 +7274,12 @@ function chrome() {
 async function go(p, { force = false, quiet = false } = {}) {
   const run = ++S.run, moved = !same(p, S.place) || !S.d;
   S.place = p; store.set('place', p); chrome();
-  if (moved) { S.i = 0; $('hero').classList.add('wait'); $('status').textContent = 'Tahmin alınıyor…'; for (const id of ['alerts', 'hourlist', 'rain', 'daylist', 'trust', 'facts', 'range']) $(id).innerHTML = ''; $('story').textContent = $('wear').textContent = ''; $('temp').textContent = '–'; $('cond').textContent = $('feels').textContent = $('when').textContent = ''; view = []; S.d = null; }
+  if (moved) { S.i = 0; $('hero').classList.add('wait'); $('status').textContent = 'Tahmin alınıyor…'; for (const id of ['alerts', 'hourlist', 'rain', 'daylist', 'trust', 'facts', 'range', 'plan', 'where']) $(id).innerHTML = ''; $('story').textContent = $('wear').textContent = ''; $('temp').textContent = '–'; $('cond').textContent = $('feels').textContent = $('when').textContent = ''; view = []; S.d = null; }
   else if (!quiet) $('status').textContent = 'Yenileniyor…';
-  if (p.tz === 'Europe/Istanbul') live().then(v => { S.live = v; }, () => { S.live ??= null; }).then(measured); else $('live').hidden = true;
   try { await load(p, { force, onUpdate: d => { if (run !== S.run) return; S.d = d; render(); } }); }
   catch (e) {
     if (run !== S.run) return; console.error(e); $('hero').classList.remove('wait');
-    if (S.d) { S.d.stale = true; status(); alerts(); } else { $('status').innerHTML = `<span class="bad">${navigator.onLine === false ? 'İnternet bağlantısı yok.' : 'Hava durumu kaynaklarına ulaşılamadı.'}</span> Bağlantı gelince kendiliğinden yeniden denenecek. <button type="button" id="again">Şimdi dene</button>`; }
+    if (S.d) { S.d.stale = true; status(); alerts(); plan(); } else { $('status').innerHTML = `<span class="bad">${navigator.onLine === false ? 'İnternet bağlantısı yok.' : 'Hava durumu kaynaklarına ulaşılamadı.'}</span> Bağlantı gelince kendiliğinden yeniden denenecek. <button type="button" id="again">Şimdi dene</button>`; }
   }
 }
 
@@ -7254,35 +7295,48 @@ async function find() {
   try { const r = await geocode(s); if (id !== asked) return; hits = [...local, ...r.filter(x => !local.some(l => fold(l.name) === fold(x.name) && distance(l.lat, l.lon, x.lat, x.lon) < 40))].slice(0, 8); pick = hits.length ? 0 : -1; list('Eşleşen yer yok. Yazımı kontrol edin.'); }
   catch { if (id === asked) list('Arama servisine ulaşılamadı. İl adıyla deneyin.'); }
 }
-function choose(i) { const p = hits[i]; if (!p) return; asked++; clearTimeout(timer); hits = []; pick = -1; $('q').value = ''; list(); $('q').blur(); go(p); }
+function choose(i) { const p = hits[i]; if (!p) return; asked++; clearTimeout(timer); hits = []; pick = -1; $('q').value = ''; list(); $('q').blur(); track(false); go(p); }
 $('q').addEventListener('input', () => { clearTimeout(timer); timer = setTimeout(find, 220); });
 $('q').addEventListener('keydown', e => { if (e.key === 'Escape') { asked++; hits = []; list(); } if (!hits.length || !/^Arrow(Up|Down)$/.test(e.key)) return; e.preventDefault(); pick = (pick + (e.key === 'ArrowDown' ? 1 : -1) + hits.length) % hits.length; list(); });
 $('search').addEventListener('submit', async e => { e.preventDefault(); if (!hits.length) { clearTimeout(timer); await find(); } choose(Math.max(0, pick)); });
 $('found').addEventListener('pointerdown', e => { const l = e.target.closest('li[data-i]'); if (l) { e.preventDefault(); choose(+l.dataset.i); } });
 $('q').addEventListener('blur', () => { $('found').hidden = true; $('q').setAttribute('aria-expanded', false); });
 $('q').addEventListener('focus', () => { if (hits.length) list(); });
-$('locate').addEventListener('click', () => {
-  const fail = m => { $('status').innerHTML = `<span class="bad">${m}</span>`; };
+const track = on => { S.auto = on; S.lost = false; store.set('auto', on); };
+// quiet: uygulama açılınca kendiliğinden; 1 km'den az yer değişimi yeni tahmin istemez.
+function locate(quiet) {
+  const fail = m => { if (quiet) { S.lost = true; plan(); } else $('status').innerHTML = `<span class="bad">${m}</span>`; };
   if (!navigator.geolocation) return fail('Bu tarayıcı konum paylaşmıyor. Yerinizi aramadan seçin.');
-  $('status').textContent = 'Konum alınıyor…';
+  S.seen = now(); if (!quiet) $('status').textContent = 'Konum alınıyor…';
   navigator.geolocation.getCurrentPosition(({ coords: c }) => {
+    if (quiet && !S.auto) return; // beklerken başka yer seçildi
+    track(true);
+    if (/^Konumum/.test(S.place.name) && distance(c.latitude, c.longitude, S.place.lat, S.place.lon) < 1) { if (S.d) { status(); plan(); } else go(S.place); return; }
     const near = [...PROVINCES, ...DISTRICTS].map(p => [distance(c.latitude, c.longitude, p.lat, p.lon), p]).sort((a, b) => a[0] - b[0])[0];
     go({ name: near[0] < 60 ? `Konumum, ${near[1].name}` : 'Konumum', area: '', lat: +c.latitude.toFixed(3), lon: +c.longitude.toFixed(3), tz: Intl.DateTimeFormat().resolvedOptions().timeZone });
-  }, e => fail(e.code === 1 ? 'Konum izni verilmedi. Tarayıcı ayarından izin verin ya da yerinizi arayın.' : 'Konum bulunamadı. Yerinizi aramadan seçin.'), { timeout: 12000, maximumAge: 6e5 });
-});
+  }, e => fail(e.code === 1 ? 'Konum izni verilmedi. Tarayıcı ayarından izin verin ya da yerinizi arayın.' : 'Konum bulunamadı. Yerinizi aramadan seçin.'), { timeout: 12000, maximumAge: quiet ? 12e4 : 0, enableHighAccuracy: !quiet });
+}
+$('locate').addEventListener('click', () => locate());
+$('where').addEventListener('click', e => { if (e.target.id === 'follow') locate(); });
+$('work').addEventListener('click', e => { const b = e.target.closest('[data-day]'); if (b) { S.day = +b.dataset.day; plan(); } });
+for (const [id, i] of [['w0', 0], ['w1', 1]]) {
+  $(id).innerHTML = [...Array(25)].map((_, h) => h).filter(h => i ? h > 0 : h < 24).map(h => `<option value="${h}">${String(h).padStart(2, '0')}:00</option>`).join(''); $(id).value = S.hours[i];
+  $(id).addEventListener('change', e => { S.hours[i] = +e.target.value; if (S.hours[1] <= S.hours[0]) { if (i) S.hours[0] = S.hours[1] - 1; else S.hours[1] = S.hours[0] + 1; } $('w0').value = S.hours[0]; $('w1').value = S.hours[1]; store.set('hours', S.hours); plan(); });
+}
 $('unit').addEventListener('click', () => { S.f = !S.f; store.set('unit', S.f ? 'F' : 'C'); chrome(); if (S.d) render(); });
 $('save').addEventListener('click', () => { const p = S.place; S.saved = S.saved.some(x => same(x, p)) ? S.saved.filter(x => !same(x, p)) : [...S.saved, p]; store.set('saved', S.saved); chrome(); });
-$('saved').addEventListener('click', e => { const b = e.target.closest('button'); if (b) go(S.saved[+b.dataset.i]); });
+$('saved').addEventListener('click', e => { const b = e.target.closest('button'); if (b) { track(false); go(S.saved[+b.dataset.i]); } });
 $('scrub').addEventListener('input', e => { S.i = +e.target.value; if (view.length) readout(); });
 $('status').addEventListener('click', e => { if (e.target.id === 'again') go(S.place, { force: true }); });
 $('trust').addEventListener('click', e => { const b = e.target.closest('[data-lead]'); if (b) { S.lead = +b.dataset.lead; $('trust').innerHTML = trust(S.d); $('trust').querySelector(`[data-lead="${S.lead}"]`)?.focus(); } });
-const refresh = () => { if (document.visibilityState === 'visible' && (!S.d || S.d.stale || now() - S.d.at > (S.d.source === 'metno' ? 300 : 900))) go(S.place, { quiet: true }); };
+const refresh = () => { if (document.visibilityState === 'visible' && S.auto && now() - S.seen > 600) locate(true); if (document.visibilityState === 'visible' && (!S.d || S.d.stale || now() - S.d.at > (S.d.source === 'metno' ? 300 : 900))) go(S.place, { quiet: true }); };
 document.addEventListener('visibilitychange', refresh); addEventListener('online', refresh); setInterval(refresh, 60000);
 setInterval(() => { if (S.d && S.i === 0 && document.visibilityState === 'visible') render(); }, 300000);
 // Sahne ekrandan çıkınca animasyonlar durur: pil ve akıcılık için.
 new IntersectionObserver(e => document.body.classList.toggle('calm', !e[0].isIntersecting), { rootMargin: '-120px' }).observe($('hero'));
 if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
 go(S.place);
+if (S.auto) locate(true);
 </script>
 </body>
 </html>

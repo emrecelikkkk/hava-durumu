@@ -36,12 +36,13 @@
   <div id="slide"><label for="scrub">Saati kaydırın, gökyüzü ve kıyafet değişsin</label><input id="scrub" type="range" min="0" max="24" value="0"></div>
 </header>
 <main>
+  <section id="work" class="card"><div class="top"><h2 id="worktitle">Saha planı</h2><div class="tabs two" role="group" aria-label="Gün"><button type="button" data-day="0">Bugün</button><button type="button" data-day="1">Yarın</button></div></div><div id="plan" aria-live="polite"></div>
+    <p class="set"><label for="w0">Çalışma saatim</label> <select id="w0" aria-label="Başlangıç saati"></select> – <select id="w1" aria-label="Bitiş saati"></select></p><p id="where"></p></section>
   <section id="brief" class="card"><h2>Kısa özet</h2><p id="story"></p><p id="wear"></p><div id="alerts"></div><p id="official">Resmî uyarılar bu uygulamada görünmez, denizdeki fırtına da hesaplanmaz. <span>Meteoroloji’nin uyarıları için <a href="https://www.mgm.gov.tr/meteouyari/turkiye.aspx" rel="noopener" target="_blank">MeteoUyarı</a> sayfasına bakın, kendi uygulamasının bildirimlerini açık tutun.</span></p></section>
   <section id="rain" class="card"></section>
   <section id="hours" class="card"><h2>Saat saat</h2><div class="scroll" id="hourlist" tabindex="0" role="group" aria-label="48 saatlik tahmin, yana kaydırılabilir"></div></section>
   <section id="days" class="card"><h2>Önümüzdeki günler</h2><div id="daylist"></div></section>
   <section id="trust" class="card"></section>
-  <section id="live" class="card" hidden></section>
   <dl id="facts" aria-label="Şu anki ayrıntılar"></dl>
   <footer id="foot"></footer>
 </main>
