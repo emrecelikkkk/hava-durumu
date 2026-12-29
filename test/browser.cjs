@@ -13,10 +13,10 @@ function om(u, prev) {
     return { relative_humidity_2m: 70, precipitation: wet ? 1.2 + noise(ts, 1) : 0, snowfall: 0, cloud_cover: wet ? 95 : 50 + 45 * Math.sin(ts / 30000), wind_gusts_10m: 70, wind_direction_10m: 220, pressure_msl: 1012, visibility: 24000, uv_index: 3, precipitation_probability: wet ? 80 : 5, weather_code: wet ? 61 : 2 }[v];
   }); })); return { elevation: 80, hourly };
 }
-function csv() { const n = Date.now() / 1000, l = ['station,valid,tmpc,relh,sknt,gust,drct,mslp,wxcodes']; for (let ts = Math.floor(n / 1800) * 1800 - 45 * 86400; ts < n; ts += 1800) l.push(`X,${new Date(ts * 1000).toISOString().slice(0, 16).replace('T', ' ')},${truth(ts).toFixed(1)},70,8,M,220,1012,M`); return l.join('\n'); }
+function csv(foggy) { const n = Date.now() / 1000, l = ['station,valid,tmpc,relh,sknt,gust,drct,mslp,wxcodes,vsby,skyc1,skyc2,skyc3,skyc4']; for (let ts = Math.floor(n / 1800) * 1800 - 45 * 86400; ts < n; ts += 1800) l.push(`X,${new Date(ts * 1000).toISOString().slice(0, 16).replace('T', ' ')},${truth(ts).toFixed(1)},${foggy ? 98 : 70},8,M,220,1012,${foggy ? 'BR' : 'M'},${foggy ? 1.43 : 6.21},${foggy ? 'OVC' : 'FEW'},M,M,M`); return l.join('\n'); }
 function met() { const t0 = Math.floor(Date.now() / 36e5) * 36e5; return { geometry: { coordinates: [29, 41, 60] }, properties: { timeseries: [...Array(90)].map((_, i) => ({ time: new Date(t0 + i * 36e5).toISOString(), data: { instant: { details: { air_temperature: truth(t0 / 1000 + i * H), relative_humidity: 60, wind_speed: 4, wind_from_direction: 90, cloud_area_fraction: 40, air_pressure_at_sea_level: 1011 } }, next_1_hours: { summary: { symbol_code: 'cloudy' }, details: { precipitation_amount: 0 } } } })) } }; }
 async function open(b, broken = [], opt = {}) {
-  const c = await b.newContext({ viewport: { width: 1280, height: 860 }, locale: 'tr-TR', timezoneId: 'Europe/Istanbul', ...opt }), p = await c.newPage(); p.errors = []; p.broken = broken;
+  const c = await b.newContext({ viewport: { width: 1280, height: 860 }, locale: 'tr-TR', timezoneId: 'Europe/Istanbul', ...opt }), p = await c.newPage(); p.errors = []; p.broken = broken; p.foggy = opt.foggy;
   p.on('pageerror', e => p.errors.push(e.message));
   await p.route(/^https?:/, r => {
     const u = new URL(r.request().url()), host = u.hostname, name = { 'api.open-meteo.com': 'om', 'previous-runs-api.open-meteo.com': 'prev', 'geocoding-api.open-meteo.com': 'geo', 'air-quality-api.open-meteo.com': 'air', 'api.met.no': 'met', 'mesonet.agron.iastate.edu': 'obs' }[host];
@@ -24,8 +24,9 @@ async function open(b, broken = [], opt = {}) {
     if (p.broken.includes(name + ':junk')) return r.fulfill({ json: { reason: 'x' }, headers: { 'access-control-allow-origin': '*' } });
     const h = { 'access-control-allow-origin': '*' };
     if (u.pathname.endsWith('currents.json')) { const at = m => new Date(Date.now() - m * 6e4).toISOString(), o = (station, c, m = 10, x = {}) => ({ station, tmpf: c * 1.8 + 32, utc_valid: at(m), sknt: 10, gust: null, wxcodes: null, ...x });
-      return r.fulfill({ headers: h, json: { data: [o('LTBA', 9), o('LTFM', 8, 10, { wxcodes: '-SHRA' }), o('LTFJ', 7), o('LTAC', 2, 10, { wxcodes: '-SN' }), o('LTAI', 15), o('LTBJ', 12, 10, { gust: 40 }), o('LTCE', -30, 200), o('LTBR', 49)] } }); }
-    if (name === 'obs') return r.fulfill({ body: csv(), headers: h });
+      return r.fulfill({ headers: h, json: { data: [o('LTBA', 9, 10, { vsby: 1.43, wxcodes: 'BR', skyc1: 'OVC', skyc2: null, skyc3: null, skyc4: null }), o('LTFM', 8, 10, { wxcodes: '-SHRA' }), o('LTFJ', 7), o('LTAC', 2, 10, { wxcodes: '-SN' }), o('LTAI', 15), o('LTBJ', 12, 10, { gust: 40 }), o('LTCE', -30, 200), o('LTBR', 49)] } }); }
+    if (name === 'obs' && p.broken.includes('arsiv')) return r.fulfill({ status: 429, headers: h, body: '' });
+    if (name === 'obs') return r.fulfill({ body: csv(p.foggy), headers: h });
     r.fulfill({ headers: h, json: name === 'om' || name === 'prev' ? om(u) : name === 'met' ? met() : name === 'air' ? { current: { european_aqi: 38, pm2_5: 14 } } : { results: [{ name: 'Bodrum', country_code: 'TR', population: 35795, admin1: 'Muğla', country: 'Türkiye', latitude: 37.03, longitude: 27.43, timezone: 'Europe/Istanbul' }, { name: '<img src=x onerror=boom()>', country: 'X', latitude: 1, longitude: 1, timezone: 'UTC' }] } });
   });
   await p.goto(file); return p;
@@ -56,6 +57,11 @@ async function open(b, broken = [], opt = {}) {
   T('ana kaynak takılı: 7 saniyede yedek görünür', async () => { const p = await open(b, ['om:hang']); await p.waitForFunction(() => /^[−\d]+°$/.test(document.querySelector('#temp').textContent), null, { timeout: 7000 }); assert.match(await p.innerText('#daylist'), /Bugün/);
     p.broken = ['om', 'met', 'obs', 'prev', 'air']; await p.reload(); await has(p, 'güncellendi', 7000); assert.match(await p.innerText('#temp'), /\d+°/); // geçici tahmin de saklanır
     assert.deepEqual(p.errors, []); });
+  T('istasyon 2,3 km pus ölçüyor: ekran çelişmez', async () => {
+    const p = await open(b, [], { foggy: true }); await has(p, 'Tahmin geçmişte ne kadar tuttu?'); const t = await p.innerText('#facts');
+    assert.match(t, /Görüş mesafesi[\s\S]*ölçümü: 2,3 km/); if (/10 km üstü\s/.test(t.split('Görüş mesafesi')[1].slice(0, 20))) assert.doesNotMatch(await p.innerText('#cond'), /Sis|pus/); assert.deepEqual(p.errors, []);
+  });
+  T('istasyon arşivi dolu: anlık ölçüm yine kullanılır', async () => { const p = await open(b, ['arsiv']); await has(p, 'ölçümü: 2,3 km'); assert.deepEqual(p.errors, []); });
   T('hiç veri yok: açık hata iletisi', async () => { const p = await open(b, ['om', 'met', 'obs', 'prev', 'air']); await has(p, 'ulaşılamadı'); assert.match(await p.innerText('#official'), /MeteoUyarı/); await p.click('#unit'); assert.deepEqual(p.errors, []); });
   await Promise.all(jobs); await b.close();
 })();

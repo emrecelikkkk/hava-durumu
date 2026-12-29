@@ -103,3 +103,16 @@ test('yedek kaynak: karla karışık yağmur donan yağmur sayılmaz, soğukta k
   const warm = run(2.5, 'sleet'); assert.equal(E.warnings(warm, now).some(w => w.type === 'ice'), false);
   const cold = run(-2, 'cloudy'); assert.equal(cold[3].kind, 'snow'); assert.ok(cold[3].snowCm > 0.5); assert.equal(cold[3].gust, null);
 });
+test('görüş, sis ve bulut: ölçüme uyar ve birbiriyle çelişmez', () => {
+  const now = T0 + 5 * 3600 + 60, fc = mk(); for (const m of Object.values(fc.models)) { m.rh = m.t.map(() => 80); m.vis = m.t.map(() => 24000); m.mm = m.t.map(() => 0); m.cloud = m.t.map(() => 10); m.code = m.t.map(() => 1); }
+  const rows = E.buildHourly(fc, { lat: 41, lon: 29, now }), cur = l => l.find(r => r.ts <= now && now < r.ts + 3600), ob = x => ({ ts: now - 900, t: cur(rows).t, rain: false, snow: false, cloud: 100, ...x });
+  assert.equal(cur(rows).vis, 10000); assert.notEqual(cur(rows).kind, 'fog');
+  const mist = E.nudge(rows, ob({ vis: 2300, near: 1 }), now, 1); assert.equal(cur(mist).vis, 2300); assert.equal(cur(mist).kind, 'cloudy'); assert.ok(mist.find(r => r.ts > now).vis < 5000);
+  const fog = E.nudge(rows, ob({ vis: 400, near: 1 }), now, 1); assert.equal(cur(fog).kind, 'fog'); assert.ok(E.warnings(fog, now).some(w => w.type === 'fog'));
+  const away = E.nudge(rows, ob({ vis: 400, near: 0.05 }), now, 1); assert.notEqual(cur(away).kind, 'fog');
+  for (const r of [...rows, ...mist, ...fog]) assert.equal(r.kind === 'fog' && r.vis >= 1000, false);
+});
+test('METAR görüşü ve bulutu okunur', () => {
+  const l = A.parseObs('station,valid,tmpc,relh,sknt,gust,drct,mslp,wxcodes,vsby,skyc1,skyc2,skyc3,skyc4\nX,2026-12-29 03:20,2,98,2,M,90,1015,BR,1.43,SCT,OVC,M,M\nX,2026-12-29 03:50,2,98,2,M,90,1015,M,6.21,M,M,M,M');
+  assert.equal(l[0].vis, 2300); assert.equal(l[0].cloud, 100); assert.equal(l[1].vis, 10000); assert.equal(l[1].cloud, 0);
+});

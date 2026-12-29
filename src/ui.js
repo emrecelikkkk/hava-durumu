@@ -21,6 +21,9 @@ function dayName(ts, long) {
 }
 const KIND = { clear: ['Güneşli', 'Açık'], partly: ['Az bulutlu'], mostly: ['Parçalı bulutlu'], cloudy: ['Kapalı'], fog: ['Sisli'], drizzle: ['Çisenti'], rain: ['Yağmurlu'], heavy: ['Kuvvetli yağmur'], sleet: ['Karla karışık yağmur'], snow: ['Karlı'], thunder: ['Gök gürültülü sağanak'] };
 const say = (k, day = true) => KIND[k][day ? 0 : 1] ?? KIND[k][0];
+// 1-5 km görüş, yağış yokken pustur.
+const sky = h => say(h.kind, h.day) + (h.vis !== null && h.vis >= 1000 && h.vis < 5000 && ['clear', 'partly', 'mostly', 'cloudy'].includes(h.kind) ? ', puslu' : '');
+const far = v => v >= 9500 ? '10 km üstü' : v < 1000 ? `${nf(Math.round(v / 50) * 50)} m` : `${nf(v / 1000, 1)} km`;
 const WINDS = ['kuzey', 'kuzeydoğu', 'doğu', 'güneydoğu', 'güney', 'güneybatı', 'batı', 'kuzeybatı'];
 const windName = d => WINDS[Math.round(d / 45) % 8];
 
@@ -74,10 +77,10 @@ function story(d) {
 function readout() {
   const h = view[S.i] ?? view[0], live = S.i === 0, day = S.d.daily.find(x => x.key === key(h.ts));
   $('when').textContent = live ? 'Şu an' : `${dayName(h.ts, true)} ${clock(h.ts)}`;
-  $('temp').textContent = deg(h.t); $('cond').textContent = say(h.kind, h.day);
+  $('temp').textContent = deg(h.t); $('cond').textContent = sky(h);
   $('range').innerHTML = day ? `<b>En yüksek ${deg(Math.max(day.max, h.t))}</b> <b>En düşük ${deg(Math.min(day.min, h.t))}</b>` : '';
   $('feels').textContent = `Hissedilen ${deg(h.feels)}`;
-  $('scrub').value = S.i; $('scrub').setAttribute('aria-valuetext', `${$('when').textContent}, ${deg(h.t)}, ${say(h.kind, h.day)}`);
+  $('scrub').value = S.i; $('scrub').setAttribute('aria-valuetext', `${$('when').textContent}, ${deg(h.t)}, ${sky(h)}`);
   stage(h);
 }
 const rainText = r => r.pop >= 15 ? '%' + r.pop : '';
@@ -123,7 +126,7 @@ function facts(d) {
     ['UV, günün en yükseği', nf(uv), uv < 3 ? 'korunma gerekmez' : uv < 6 ? 'öğlen gölgede kalın' : uv < 8 ? 'güneş kremi ve şapka' : 'öğlen güneşe çıkmayın'],
     ['Hava kalitesi', d.air ? nf(d.air.european_aqi) : null, d.air ? `${AQI(d.air.european_aqi)}, PM2,5: ${nf(d.air.pm2_5)} µg/m³` : ''],
     ['Basınç', h.press === null ? null : `${Math.round(h.press)} hPa`, dp > 1 ? '3 saatte yükselecek' : dp < -1 ? '3 saatte düşecek' : '3 saat boyunca sabit'],
-    ['Görüş mesafesi', h.vis === null ? null : h.vis >= 10000 ? '10 km üstü' : `${nf(h.vis / 1000, 1)} km`, h.vis < 1000 ? 'trafikte dikkat' : ''],
+    ['Görüş mesafesi', h.vis === null ? null : h.seen != null || h.vis >= 9500 ? far(h.vis) : h.vis < 1000 ? '1 km altı' : `yaklaşık ${far(h.vis)}`, [h.vis < 1000 ? 'trafikte dikkat' : '', d.ob && d.ob.vis != null && now() - d.ob.ts < 1.5 * HOUR ? `${esc(d.station.name)} (${nf(d.station.km)} km) ${clock(d.ob.ts)} ölçümü: ${far(d.ob.vis)}` : 'Yakında güncel ölçüm yok, bu yalnızca tahmin'].filter(Boolean).join('. ')],
     ...(l0 ? [['Kar sınırı', l0.hi < 100 ? 'deniz seviyesi' : `${m50(l0.lo)}–${m50(l0.hi)} m`, `${dayName(l0.ts, true)} ${clock(l0.ts)} civarındaki yağışta. ${{ snow: 'Burada kar beklenir', rain: 'Burada yağmur beklenir', both: 'Burada kar da yağmur da olabilir' }[l0.here]}`]] : []),
     ['Gün doğumu', s.rise ? clock(s.rise) : null, s.set ? `gün batımı ${clock(s.set)}` : ''],
     ['Gün uzunluğu', len > 0 ? `${Math.floor(len / HOUR)} sa ${Math.round(len % HOUR / 60)} dk` : null, 'gün doğumundan batımına'],
@@ -133,7 +136,7 @@ function facts(d) {
 function alertText(w) {
   const at = `${dayName(w.ts, true)} ${clock(w.ts)} civarı`, n = nf(Math.abs(w.v ?? 0));
   return { gust: ['Kuvvetli rüzgâr', `${at} hamle ${n} km/sa.`], rain: ['Yoğun yağış', `${at} başlayarak 6 saatte ${n} mm.`], thunder: ['Gök gürültülü sağanak', `${at}.`], snow: ['Kar', `${at} başlayarak toplam ${n} cm.`], ice: ['Buzlanma', `${at} donan yağmur. Yollar çok kaygan olabilir.`],
-    road: ['Yolda buzlanma riski', `${at} ıslak zemin donabilir. Köprü ve gölgede kalan yollara dikkat.`], heat: ['Aşırı sıcak', `${at} hissedilen ${deg(w.v)}.`], frost: ['Don', `${at} ${deg(w.v)}.`], fog: ['Sis', `${at} görüş düşecek.`] }[w.type];
+    road: ['Yolda buzlanma riski', `${at} ıslak zemin donabilir. Köprü ve gölgede kalan yollara dikkat.`], heat: ['Aşırı sıcak', `${at} hissedilen ${deg(w.v)}.`], frost: ['Don', `${at} ${deg(w.v)}.`], fog: ['Sis', `${at} görüş 1 km altına düşebilir.`] }[w.type];
 }
 
 // Yalnızca gerçek ölçümler: 90 dakikadan eskisi gösterilmez.
@@ -141,7 +144,7 @@ function measured() {
   const box = $('live'); box.hidden = S.place.tz !== 'Europe/Istanbul' || S.live === undefined; if (box.hidden) return;
   const t = now(), all = (S.live ?? []).filter(o => t - o.ts < 5400 && o.ts < t + 600), by = f => all.reduce((a, b) => f(b) > f(a) ? b : a);
   if (all.length < 5) { box.innerHTML = '<h2>Şu an ölçülen</h2><p>İstasyon ölçümleri şu an alınamıyor.</p>'; return; }
-  const row = (o, val, what = '') => `<div><b>${esc(o.name)}</b><span>${val}</span><small>${[what, o.snow ? 'kar yağıyor' : o.rain ? 'yağmur yağıyor' : '', `saat ${clock(o.ts)}`].filter(Boolean).join(', ')}</small></div>`;
+  const row = (o, val, what = '') => `<div><b>${esc(o.name)}</b><span>${val}</span><small>${[what, o.snow ? 'kar yağıyor' : o.rain ? 'yağmur yağıyor' : '', o.vis !== null && o.vis < 5000 ? `${o.vis < 1000 ? 'sis' : 'pus'}, görüş ${far(o.vis)}` : '', `saat ${clock(o.ts)}`].filter(Boolean).join(', ')}</small></div>`;
   const near = all.map(o => ({ ...o, km: distance(S.place.lat, S.place.lon, o.lat, o.lon) })).filter(o => o.km < 80).sort((a, b) => a.km - b.km).slice(0, 3), wind = o => Math.max(o.wind ?? 0, o.gust ?? 0), hot = by(o => o.t), cold = by(o => -o.t), blow = by(wind);
   box.innerHTML = `<h2>Şu an ölçülen</h2>${near.length ? '<h3>Çevreniz</h3>' + near.map(o => row(o, deg(o.t), `${nf(o.km)} km uzakta`)).join('') : ''}<h3>Türkiye</h3>${row(hot, deg(hot.t), 'en sıcak')}${row(cold, deg(cold.t), 'en soğuk')}${row(blow, `${nf(wind(blow))} km/sa`, 'en rüzgârlı')}<small>${all.length} istasyonun ${all.filter(o => o.rain).length} tanesi yağış bildiriyor${all.some(o => o.snow) ? `, ${all.filter(o => o.snow).length} tanesinde kar var` : ''}. Bunlar tahmin değil, havalimanı istasyonlarının son 90 dakikadaki ölçümleri.</small>`;
 }

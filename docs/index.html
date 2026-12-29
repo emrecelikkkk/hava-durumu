@@ -164,7 +164,7 @@ footer{font-size:14px;background:var(--glass);border-radius:20px;padding:14px 18
   <dl id="facts" aria-label="Şu anki ayrıntılar"></dl>
   <footer id="foot"></footer>
 </main>
-<script type="module">const { MODELS, LEADS, TUNING, clean, median, nearestLead, fitModel, pairUp, fitAll, weights, learn, blend, backtest, feelsLike, dewPoint, sunElevation, sunTimes, moonPhase, condition, buildHourly, at, nudge, transferFactor, buildDaily, warnings, snowLine } = (() => {
+<script type="module">const { MODELS, LEADS, TUNING, clean, median, nearestLead, fitModel, pairUp, fitAll, weights, learn, blend, backtest, feelsLike, dewPoint, sunElevation, sunTimes, moonPhase, dimness, condition, buildHourly, at, nudge, transferFactor, buildDaily, warnings, snowLine } = (() => {
 // Tahmin motoru: saf fonksiyonlar, ağ ve ekran yok. Tarayıcıda ve Node'da aynı kod çalışır.
 // Zamanlar saat başına hizalı epoch saniyesidir; sıcaklık °C, rüzgâr km/sa, yağış mm.
 
@@ -403,6 +403,35 @@ const coldness = t => clamp((12 - t) / 10, 0, 1.5);
 const isSnow = c => (c >= 71 && c <= 77) || c === 85 || c === 86;
 const isIce = c => c === 56 || c === 57 || c === 66 || c === 67;
 
+/* ---------- Görüş mesafesi ve sis ---------- */
+// Modellerin ham görüşü birbirini tutmaz; 43 istasyonun 58.744 ölçümüne uydurulmuş sıralı lojistik kullanılır (OLCUM.md).
+// a: görüşün 1 / 2 / 3,1 / 5 / 9,5 km'nin altında kalma sabitleri. b: [nem, 93 üstü nem, ln UKMO, ln GFS, ICON sis kodu], sonra [yağış, kar, soğuk, yerin sis sıklığı]
+const CUTS = [1, 2, 3.1, 5, 9.5];
+const VIS_FULL = [{ a: [-4.07, -3.14, -2.54, -1.72, -0.46], b: [0.51, 1.04, -0.17, -0.01, 1.58, 0.66, 1.23, 0.21, 1.14] }, { a: [-3.81, -2.92, -2.35, -1.59, -0.40], b: [0.51, 1.00, -0.23, 0.07, 1.09, 0.47, 1.25, 0.22, 1.09] }];
+const VIS_SHORT = [{ a: [-4.18, -3.28, -2.70, -1.92, -0.71], b: [0.59, 1.53, 0.44, 1.46, 0.26, 1.14] }, { a: [-4.00, -3.13, -2.57, -1.82, -0.67], b: [0.56, 1.43, 0.36, 1.23, 0.25, 1.09] }];
+// Son ölçüm g saat önceyse: [tahminin payı, ln(10 km / ölçülen), ölçülen 1 km altı]
+const VIS_NOW = { 1: { a: [-10.80, -8.25, -6.38, -4.08, -1.70], b: [0.47, 4.73, -2.88] }, 2: { a: [-7.74, -6.00, -4.79, -3.23, -1.38], b: [0.59, 3.16, -2.72] }, 3: { a: [-6.49, -5.07, -4.11, -2.84, -1.20], b: [0.67, 2.43, -2.42] },
+  4: { a: [-5.84, -4.59, -3.74, -2.62, -1.09], b: [0.73, 2.01, -2.20] }, 6: { a: [-5.17, -4.06, -3.33, -2.36, -0.94], b: [0.81, 1.51, -1.82] }, 9: { a: [-4.73, -3.70, -3.04, -2.15, -0.81], b: [0.87, 1.10, -1.50] }, 12: { a: [-4.52, -3.53, -2.90, -2.04, -0.73], b: [0.90, 0.85, -1.22] } };
+const lnKm = m => Math.log(clamp(m / 1000, 0.05, 10));
+function visModel({ rh, ukmo, gfs, fogCode, mm, snowMm, t, dim, lead }) {
+  if (!ok(rh)) return null;
+  const full = ok(ukmo) && ok(gfs), c = (full ? VIS_FULL : VIS_SHORT)[lead > 1 ? 1 : 0];
+  const x = [rh / 10 - 9, Math.max(0, rh - 93) / 5, ...(full ? [lnKm(ukmo), lnKm(gfs), fogCode ? 1 : 0] : []), Math.sqrt(Math.min(mm, 4)), Math.sqrt(Math.min(snowMm, 4)), Math.max(0, 5 - t) / 5, dim];
+  const q = x.reduce((s, v, i) => s + v * c.b[i], 0);
+  return { q, l: c.a.map(a => a + q) };
+}
+// Eşik olasılığı 0,25: düşük görüş, gerçekte olduğu sıklıkta söylensin diye seçildi. 10 km üstü ayırt edilmez.
+function visFrom(l, target = -1.1) {
+  if (l[0] >= target) return 1000 * Math.max(0.1, Math.exp((target - l[0]) * 0.5) * 0.99);
+  for (let i = 1; i < l.length; i++) if (l[i] >= target) { const f = (target - l[i - 1]) / (l[i] - l[i - 1]); return 1000 * Math.exp(Math.log(CUTS[i - 1]) + f * Math.log(CUTS[i] / CUTS[i - 1])); }
+  return 10000;
+}
+// Yerin sis sıklığı: son 45 günde 5 km altı ölçümlerin payı (az ölçümde ortalamaya çekilir).
+function dimness(list) {
+  const v = list.filter(o => ok(o.vis)), p = (v.filter(o => o.vis < 5000).length / 2 + 15) / (v.length / 2 + 150);
+  return Math.log(p / (1 - p)) + 2.2;
+}
+
 // Gökyüzü durumu, tek bir modelin kodundan değil harmanlanan değerlerden çıkar; böylece ekrandaki sayılarla çelişmez.
 function condition(h) {
   const wet = h.pop >= (h.wetAt ?? 40);
@@ -413,7 +442,7 @@ function condition(h) {
     if (h.snowy >= 0.25 && h.t < 3) return 'sleet';
     return h.mm >= 4 ? 'heavy' : h.mm < 0.3 ? 'drizzle' : 'rain';
   }
-  if (h.foggy >= 0.45) return 'fog';
+  if (ok(h.vis) && h.vis < 1000) return 'fog'; // Sis tanımı budur; yazı ile görüş mesafesi çelişemez
   return h.cloud >= 80 ? 'cloudy' : h.cloud >= 45 ? 'mostly' : h.cloud >= 18 ? 'partly' : 'clear';
 }
 
@@ -422,7 +451,7 @@ function condition(h) {
 // fc: {time:[], models:{id:{t,rh,mm,snow,cloud,wind,gust,dir,press,vis,uv,pp,code}}}
 // Servisler bu değerleri "önceki saat" için verir. 14:00 satırı 14:00-15:00 arasını göstersin diye bir sonraki adımdan okunur.
 const PAST_HOUR = new Set(['mm', 'snow', 'pp', 'gust', 'code']);
-function buildHourly(fc, { lat, lon, now, skill = null, transfer = 0, p = TUNING }) {
+function buildHourly(fc, { lat, lon, now, skill = null, transfer = 0, dim = 0, p = TUNING }) {
   const last = {};
   for (const id in fc.models) { const a = fc.models[id].t; let i = a.length - 1; while (i >= 0 && !ok(a[i])) i--; last[id] = i; }
   const end = Math.max(...Object.values(last));
@@ -454,19 +483,22 @@ function buildHourly(fc, { lat, lon, now, skill = null, transfer = 0, p = TUNING
     const row = {
       ts, t: T.v, lo: T.v - half, hi: T.v + half, sd: T.sd, rh: plain('rh'), pop: Math.round(pop), wetAt: WET[lead], mm: mm ?? 0,
       snowCm: plain('snow') ?? 0, cloud: plain('cloud') ?? 0, wind, gust: gust === null ? null : Math.max(gust, wind ?? 0),
-      dir: dx || dy ? (Math.atan2(dx, dy) * 180 / Math.PI + 360) % 360 : null, press: plain('press'), vis: plain('vis'), uv: plain('uv'),
+      dir: dx || dy ? (Math.atan2(dx, dy) * 180 / Math.PI + 360) % 360 : null, press: plain('press'), uv: plain('uv'),
       snowy: 0, ice: share('code', c => isIce(c) ? 1 : 0) ?? 0, thunder: share('code', c => c >= 95 ? 1 : 0) ?? 0,
-      foggy: share('code', c => c === 45 || c === 48 ? 1 : 0) ?? 0, elev: sunElevation(ts, lat, lon), models: T.x, w: T.w,
+      elev: sunElevation(ts, lat, lon), models: T.x, w: T.w,
     };
     let sn = 0, all = 0;
     for (const [id, c] of Object.entries(pick('code'))) if (c >= 51) { all += w(id); if (isSnow(c)) sn += w(id); }
     row.snowy = chance(SNOW, [1, all ? sn / all : 0.5, T.v]) / 100; // tür bildirilmemişse sıcaklık karar verir
     if (plain('snow') === null && row.snowy >= 0.5) row.snowCm = row.mm * 0.7; // kaynak kar vermiyorsa: 1 mm su yaklaşık 0,7 cm kar
+    const raw = (id, k) => clean(k, fc.models[id]?.[k]?.[i]), fogCode = [45, 48].includes(raw('icon_seamless', 'code'));
+    row.sight = visModel({ rh: row.rh, ukmo: raw('ukmo_seamless', 'vis'), gfs: raw('gfs_seamless', 'vis'), fogCode, mm: row.mm, snowMm: row.snowCm / 0.7, t: T.v, dim, lead });
     rows.push(finish(row));
   }
   return rows;
 }
 function finish(r) {
+  r.vis = r.seen ?? (r.sight ? visFrom(r.sight.l) : null);
   r.feels = feelsLike(r.t, r.rh, r.wind ?? 0); r.dew = ok(r.rh) ? dewPoint(r.t, r.rh) : null; r.day = r.elev > -0.833; r.kind = condition(r);
   return r;
 }
@@ -489,6 +521,8 @@ function nudge(rows, ob, now, transfer, p = TUNING) {
   const f = at(rows, ob.ts, 't');
   if (f === null) return rows;
   const r = clamp(ob.t - f, -6, 6) * transfer;
+  const c0 = ok(ob.cloud) ? at(rows, ob.ts, 'cloud') : null, sky = c0 === null ? 0 : (ob.cloud - c0) * transfer;
+  const near = ok(ob.vis) ? ob.near ?? 0 : 0; // sis yereldir: ölçümün payı uzaklıkla hızla azalır
   return rows.map(x => {
     if (x.ts < ob.ts - HOUR) return x;
     const d = r * Math.exp(-Math.max(0, x.ts - ob.ts) / HOUR / p.nudgeHours);
@@ -497,7 +531,11 @@ function nudge(rows, ob, now, transfer, p = TUNING) {
     let pop = typeof ob.rain === 'boolean' && gap >= 0 ? Math.round(x.pop + transfer * (popNow(x.pop, ob.rain, Math.max(1, gap)) - x.pop)) : x.pop;
     if (current && ob.rain && now - ob.ts < 0.75 * HOUR && transfer >= 0.6) pop = Math.max(pop, 90); // yakın istasyon şu an yağış bildiriyor
     const snowy = ob.snow && x.ts - ob.ts < 3 * HOUR ? Math.max(x.snowy, transfer) : x.snowy;
-    return finish({ ...x, t: x.t + d, lo: x.lo + d, hi: x.hi + d, pop, snowy });
+    const cloud = gap >= 0 && gap <= 15 ? clamp(x.cloud + sky * 0.95 * Math.exp(-Math.max(1, gap) / 15), 0, 100) : x.cloud;
+    let { sight, seen } = x; const g = [1, 2, 3, 4, 6, 9, 12].find(k => Math.max(1, gap) <= k);
+    if (sight && near && gap >= 0 && g) { const c = VIS_NOW[g], q = c.b[0] * sight.q + c.b[1] * (Math.log(10) - lnKm(ob.vis)) + (ob.vis < 1000 ? c.b[2] : 0); sight = { ...sight, l: sight.l.map((v, i) => v + near * (c.a[i] + q - v)) }; }
+    if (current && near >= 0.7 && now - ob.ts < HOUR) seen = ob.vis; // istasyonun hemen yanı: ölçülen değer
+    return finish({ ...x, t: x.t + d, lo: x.lo + d, hi: x.hi + d, pop, snowy, cloud, sight, seen });
   });
 }
 const transferFactor = (km, dz) => Math.exp(-km / 110) * Math.exp(-Math.abs(dz || 0) / 300);
@@ -555,7 +593,7 @@ function warnings(rows, now) {
   const road = next.find(r => r.ts >= now && r.t <= 1.5 && rows.some(q => q.ts <= r.ts && q.ts >= r.ts - 6 * HOUR && q.pop >= 40)); if (road) out.push({ type: 'road', ts: road.ts, v: road.t });
   const hot = top(r => r.feels, 38); if (hot) out.push({ type: 'heat', ts: hot.ts, v: hot.feels, severe: hot.feels >= 43 });
   const cold = top(r => -r.t, 0.01); if (cold) out.push({ type: 'frost', ts: cold.ts, v: cold.t, severe: cold.t <= -15 });
-  const fog = next.find(r => r.kind === 'fog'); if (fog) out.push({ type: 'fog', ts: fog.ts });
+  const fog = next.find(r => ok(r.vis) && r.vis < 1000); if (fog) out.push({ type: 'fog', ts: fog.ts });
   return out.sort((a, b) => (b.severe ? 1 : 0) - (a.severe ? 1 : 0) || a.ts - b.ts);
 }
 // Önümüzdeki 24 saatin yağışlı saatlerinde kar sınırının en alçak hâli. 300 m'lik pay ölçümden gelir (OLCUM.md).
@@ -565,7 +603,7 @@ function snowLine(rows, elev, now) {
   return best && { ts: best.ts, lo: Math.max(0, best.m - 300), hi: best.m + 300, here: elev >= best.m + 300 ? 'snow' : elev <= best.m - 300 ? 'rain' : 'both' };
 }
 
-return { MODELS, LEADS, TUNING, clean, median, nearestLead, fitModel, pairUp, fitAll, weights, learn, blend, backtest, feelsLike, dewPoint, sunElevation, sunTimes, moonPhase, condition, buildHourly, at, nudge, transferFactor, buildDaily, warnings, snowLine };
+return { MODELS, LEADS, TUNING, clean, median, nearestLead, fitModel, pairUp, fitAll, weights, learn, blend, backtest, feelsLike, dewPoint, sunElevation, sunTimes, moonPhase, dimness, condition, buildHourly, at, nudge, transferFactor, buildDaily, warnings, snowLine };
 })();
 const { STATIONS } = (() => {
 // METAR istasyonları: [kod, ad, enlem, boylam, yükseklik m]. Kaynak: Iowa State Üniversitesi, AZOS ağı.
@@ -6740,6 +6778,9 @@ function nearStations(lat, lon, n = 3, maxKm = 120) {
   return STATIONS.filter(s => Math.abs(s[2] - lat) < 1.2).map(([id, name, la, lo, elev]) => ({ id, name, lat: la, lon: lo, elev, km: distance(lat, lon, la, lo) }))
     .filter(s => s.km <= maxKm).sort((a, b) => a.km - b.km).slice(0, n);
 }
+// METAR görüşü mil olarak gelir ve 10 km'de kesilir; bulut bildirimi en kapalı katmandan yüzdeye çevrilir.
+const seenMetres = mi => typeof mi === 'number' && mi >= 0 ? (mi >= 6.1 ? 10000 : Math.round(mi * 16.09344) * 100) : null;
+const skyCover = l => l.includes(undefined) ? null : l.some(x => x === 'OVC' || x === 'VV') ? 100 : l.includes('BKN') ? 75 : l.includes('SCT') ? 44 : l.includes('FEW') ? 19 : 0;
 function parseObs(csv) {
   const lines = csv.trim().split('\n'), head = lines[0].split(','), col = n => head.indexOf(n), list = [];
   if (col('valid') < 0) throw new Error('Beklenmeyen ölçüm yanıtı');
@@ -6748,7 +6789,9 @@ function parseObs(csv) {
     const ts = Date.parse(c[col('valid')].replace(' ', 'T') + 'Z') / 1000, kt = v => v === null ? null : v * 1.852;
     if (!ts) continue;
     const wx = c[col('wxcodes')] ?? '';
-    list.push({ ts, t: clean('t', num('tmpc')), rh: clean('rh', num('relh')), wind: clean('wind', kt(num('sknt'))), gust: clean('gust', kt(num('gust'))), dir: clean('dir', num('drct')), press: clean('press', num('mslp')), rain: /RA|SN|DZ|GR|GS|PL|UP/.test(wx) && !/^VC/.test(wx), snow: /SN/.test(wx) && !/^VC/.test(wx) });
+    list.push({ ts, t: clean('t', num('tmpc')), rh: clean('rh', num('relh')), wind: clean('wind', kt(num('sknt'))), gust: clean('gust', kt(num('gust'))), dir: clean('dir', num('drct')), press: clean('press', num('mslp')), rain: /RA|SN|DZ|GR|GS|PL|UP/.test(wx) && !/^VC/.test(wx), snow: /SN/.test(wx) && !/^VC/.test(wx),
+      vis: seenMetres(num('vsby')), cloud: skyCover([1, 2, 3, 4].map(n => c[col('skyc' + n)])) });
+    const o = list.at(-1); if (o.cloud === 0 && o.rain) o.cloud = null; // yağış varken bulut alanı boşsa bildirilmemiş demektir
   }
   return list.sort((a, b) => a.ts - b.ts);
 }
@@ -6767,7 +6810,7 @@ function hourlyObs(list) {
 }
 async function observations(id, days, now = Date.now() / 1000) {
   const a = new Date((now - days * DAY) * 1000), b = new Date((now + DAY) * 1000), f = (d, n) => `year${n}=${d.getUTCFullYear()}&month${n}=${d.getUTCMonth() + 1}&day${n}=${d.getUTCDate()}`;
-  const data = ['tmpc', 'relh', 'sknt', 'gust', 'drct', 'mslp', 'wxcodes'].map(v => 'data=' + v).join('&');
+  const data = ['tmpc', 'relh', 'sknt', 'gust', 'drct', 'mslp', 'wxcodes', 'vsby', 'skyc1', 'skyc2', 'skyc3', 'skyc4'].map(v => 'data=' + v).join('&');
   return parseObs(await request(`${HOSTS.obs}?station=${id}&${data}&${f(a, 1)}&${f(b, 2)}&tz=Etc/UTC&format=onlycomma&latlon=no&elev=no&missing=M&trace=T&direct=no&report_type=3&report_type=4`, { as: 'text', timeout: 20000, tries: 3, wait429: 1500 }));
 }
 function parsePrev(j, ids) {
@@ -6790,7 +6833,7 @@ async function previousRuns(lat, lon, days) {
 async function calibration(lat, lon) {
   for (const s of nearStations(lat, lon)) {
     const key = 'cal:' + s.id, hit = cached(key, 12 * HOUR);
-    if (hit) return { ...hit.v, station: { ...hit.v.station, km: s.km } };
+    if (hit && hit.v.dim !== undefined) return { ...hit.v, station: { ...hit.v.station, km: s.km } };
     const old = cached(key, 30 * DAY), again = old && { ...old.v, station: { ...old.v.station, km: s.km } }; // yenilenemezse bir aya kadar eskisi geçerli
     if (cached('no:' + s.id, HOUR)) { if (again) return again; continue; } // az önce başarısız olan istasyonu zorlama
     try {
@@ -6799,7 +6842,7 @@ async function calibration(lat, lon) {
       if (obs.size < 14 * 24) { keep('no:' + s.id, 1); continue; }
       const prev = await previousRuns(s.lat, s.lon, 45), skill = learn(prev, obs, now);
       if (!skill) continue;
-      return keep(key, { station: s, skill, tests: LEADS.map(L => backtest(prev, obs, L)).filter(Boolean) });
+      return keep(key, { station: s, dim: dimness(list), skill, tests: LEADS.map(L => backtest(prev, obs, L)).filter(Boolean) });
     } catch (e) { keep('no:' + s.id, 1); if (again) return again; if (e.status === 429) break; }
   }
   return null;
@@ -6809,13 +6852,20 @@ async function latestObs(station) {
   const l = (await observations(station.id, 0.4)).filter(o => o.t !== null);
   return l.length ? keep('ob:' + station.id, l.at(-1)) : null;
 }
+// Bütün Türkiye'nin son ölçümleri tek istekte gelir: arşiv yavaşken ya da doluyken de en yakın istasyonun ölçümü elde olur.
+async function nearestLive(p) {
+  if (p.tz !== 'Europe/Istanbul') return null;
+  const now = Date.now() / 1000, l = (await live().catch(() => [])).filter(o => now - o.ts < 1.5 * HOUR && o.ts < now + 600).map(o => ({ o, km: distance(p.lat, p.lon, o.lat, o.lon) })).filter(x => x.km <= 60).sort((a, b) => a.km - b.km)[0];
+  return l ? { ob: l.o, st: { id: l.o.id, name: l.o.name, lat: l.o.lat, lon: l.o.lon, elev: l.o.elev, km: l.km } } : null;
+}
 // Öğrenme başarısız olsa da en yakın istasyonun son ölçümü ilk saatleri düzeltmeye yeter.
 async function station(p) {
-  const cal = await calibration(p.lat, p.lon).catch(() => null), now = Date.now() / 1000;
+  const [cal, fast] = await Promise.all([calibration(p.lat, p.lon).catch(() => null), nearestLive(p)]), now = Date.now() / 1000;
   for (const s of cal ? [cal.station] : nearStations(p.lat, p.lon, 3, 60)) {
     const ob = await latestObs(s).catch(() => null);
-    if (ob && now - ob.ts < 2 * HOUR) return { cal, ob, st: s };
+    if (ob && now - ob.ts < 2 * HOUR) return fast && fast.st.id === s.id && fast.ob.ts > ob.ts ? { cal, ...fast } : { cal, ob, st: s };
   }
+  if (fast) return { cal, ...fast };
   return { cal, ob: null, st: cal?.station ?? null };
 }
 async function air(lat, lon) {
@@ -6852,7 +6902,8 @@ const fmtDay = {};
 const dayKeyFor = tz => { const f = fmtDay[tz] ??= new Intl.DateTimeFormat('en-CA', { timeZone: tz, year: 'numeric', month: '2-digit', day: '2-digit' }); return ts => f.format(ts * 1000); };
 function assemble(p, fc, { cal = null, ob = null, st = null }, now = Date.now() / 1000) {
   const transfer = st ? transferFactor(st.km, st.elev - fc.elev) : 0;
-  let hourly = buildHourly(fc, { lat: p.lat, lon: p.lon, now, skill: cal?.skill ?? null, transfer });
+  let hourly = buildHourly(fc, { lat: p.lat, lon: p.lon, now, skill: cal?.skill ?? null, transfer, dim: (cal?.dim ?? 0) * Math.exp(-(cal?.station.km ?? 0) / 40) });
+  if (ob) ob = { ...ob, near: Math.exp(-st.km / 15) * Math.exp(-Math.abs(st.elev - fc.elev) / 300) };
   hourly = nudge(hourly, ob, now, transfer);
   return { place: p, hourly, daily: buildDaily(hourly, fc, dayKeyFor(p.tz), now), cal, ob, station: st, transfer, elev: fc.elev, source: fc.source, at: fc.at, stale: !!fc.stale, count: Object.keys(fc.models).length };
 }
@@ -6868,7 +6919,7 @@ async function load(p, { force = false, onUpdate }) {
   }).catch(() => {});
   const fc = await main;
   const quick = await Promise.race([extra, sleep(700)]);
-  if (!quick) onUpdate({ ...assemble(p, fc, {}), pending: true });
+  if (!quick) onUpdate({ ...assemble(p, fc, (await Promise.race([nearestLive(p), sleep(1500)])) ?? {}), pending: true });
   const full = assemble(p, fc, quick ?? await extra);
   onUpdate(full);
   const a = await airP; if (a) onUpdate({ ...full, air: a });
@@ -6880,14 +6931,17 @@ function parseLive(j) {
   for (const x of j.data) {
     const s = STATIONS.find(q => q[0] === x.station), ts = Date.parse(x.utc_valid) / 1000, wx = [x.wxcodes ?? ''].flat().join(' ').split(/\s+/).filter(w => !/^VC/.test(w)).join(' ');
     const t = clean('t', typeof x.tmpf === 'number' ? Math.round((x.tmpf - 32) / 1.8) : null); if (!s || !ts || t === null) continue;
-    list.push({ id: s[0], name: s[1], lat: s[2], lon: s[3], elev: s[4], ts, t, wind: clean('wind', kt(x.sknt)), gust: clean('gust', kt(x.gust)), rain: /RA|SN|DZ|GR|GS|PL|UP/.test(wx), snow: /SN/.test(wx) });
+    list.push({ id: s[0], name: s[1], lat: s[2], lon: s[3], elev: s[4], ts, t, wind: clean('wind', kt(x.sknt)), gust: clean('gust', kt(x.gust)), rain: /RA|SN|DZ|GR|GS|PL|UP/.test(wx), snow: /SN/.test(wx), vis: seenMetres(x.vsby), cloud: skyCover([1, 2, 3, 4].map(n => x['skyc' + n])) });
+    const o = list.at(-1); if (o.cloud === 0 && o.rain) o.cloud = null;
   }
   return list.filter(a => { const n = list.filter(b => b !== a).sort((p, q) => distance(a.lat, a.lon, p.lat, p.lon) - distance(a.lat, a.lon, q.lat, q.lon)).slice(0, 5).map(b => b.t).sort((p, q) => p - q); return n.length < 3 || Math.abs(a.t - n[n.length >> 1]) <= 15; });
 }
-async function live() {
-  const c = cached('live', 300); if (c) return c.v;
-  try { const v = parseLive(await request(HOSTS.live, { timeout: 15000, tries: 2 })); keep('live', v); return v; }
-  catch (e) { const old = cached('live', 5400); if (old) return old.v; throw e; }
+let asking = null; // aynı anda iki istek gitmesin
+const live = () => asking ??= askLive().finally(() => { asking = null; });
+async function askLive() {
+  const c = cached('live2', 300); if (c) return c.v;
+  try { const v = parseLive(await request(HOSTS.live, { timeout: 15000, tries: 3, wait429: 1500 })); keep('live2', v); return v; }
+  catch (e) { const old = cached('live2', 5400); if (old) return old.v; throw e; }
 }
 
 return { store, request, parseModels, openMeteo, parseMetNo, metNo, distance, nearStations, parseObs, hourlyObs, observations, parsePrev, previousRuns, calibration, latestObs, air, fold, geocode, rawForecast, dayKeyFor, assemble, load, parseLive, live };
@@ -7010,6 +7064,9 @@ function dayName(ts, long) {
 }
 const KIND = { clear: ['Güneşli', 'Açık'], partly: ['Az bulutlu'], mostly: ['Parçalı bulutlu'], cloudy: ['Kapalı'], fog: ['Sisli'], drizzle: ['Çisenti'], rain: ['Yağmurlu'], heavy: ['Kuvvetli yağmur'], sleet: ['Karla karışık yağmur'], snow: ['Karlı'], thunder: ['Gök gürültülü sağanak'] };
 const say = (k, day = true) => KIND[k][day ? 0 : 1] ?? KIND[k][0];
+// 1-5 km görüş, yağış yokken pustur.
+const sky = h => say(h.kind, h.day) + (h.vis !== null && h.vis >= 1000 && h.vis < 5000 && ['clear', 'partly', 'mostly', 'cloudy'].includes(h.kind) ? ', puslu' : '');
+const far = v => v >= 9500 ? '10 km üstü' : v < 1000 ? `${nf(Math.round(v / 50) * 50)} m` : `${nf(v / 1000, 1)} km`;
 const WINDS = ['kuzey', 'kuzeydoğu', 'doğu', 'güneydoğu', 'güney', 'güneybatı', 'batı', 'kuzeybatı'];
 const windName = d => WINDS[Math.round(d / 45) % 8];
 
@@ -7063,10 +7120,10 @@ function story(d) {
 function readout() {
   const h = view[S.i] ?? view[0], live = S.i === 0, day = S.d.daily.find(x => x.key === key(h.ts));
   $('when').textContent = live ? 'Şu an' : `${dayName(h.ts, true)} ${clock(h.ts)}`;
-  $('temp').textContent = deg(h.t); $('cond').textContent = say(h.kind, h.day);
+  $('temp').textContent = deg(h.t); $('cond').textContent = sky(h);
   $('range').innerHTML = day ? `<b>En yüksek ${deg(Math.max(day.max, h.t))}</b> <b>En düşük ${deg(Math.min(day.min, h.t))}</b>` : '';
   $('feels').textContent = `Hissedilen ${deg(h.feels)}`;
-  $('scrub').value = S.i; $('scrub').setAttribute('aria-valuetext', `${$('when').textContent}, ${deg(h.t)}, ${say(h.kind, h.day)}`);
+  $('scrub').value = S.i; $('scrub').setAttribute('aria-valuetext', `${$('when').textContent}, ${deg(h.t)}, ${sky(h)}`);
   stage(h);
 }
 const rainText = r => r.pop >= 15 ? '%' + r.pop : '';
@@ -7112,7 +7169,7 @@ function facts(d) {
     ['UV, günün en yükseği', nf(uv), uv < 3 ? 'korunma gerekmez' : uv < 6 ? 'öğlen gölgede kalın' : uv < 8 ? 'güneş kremi ve şapka' : 'öğlen güneşe çıkmayın'],
     ['Hava kalitesi', d.air ? nf(d.air.european_aqi) : null, d.air ? `${AQI(d.air.european_aqi)}, PM2,5: ${nf(d.air.pm2_5)} µg/m³` : ''],
     ['Basınç', h.press === null ? null : `${Math.round(h.press)} hPa`, dp > 1 ? '3 saatte yükselecek' : dp < -1 ? '3 saatte düşecek' : '3 saat boyunca sabit'],
-    ['Görüş mesafesi', h.vis === null ? null : h.vis >= 10000 ? '10 km üstü' : `${nf(h.vis / 1000, 1)} km`, h.vis < 1000 ? 'trafikte dikkat' : ''],
+    ['Görüş mesafesi', h.vis === null ? null : h.seen != null || h.vis >= 9500 ? far(h.vis) : h.vis < 1000 ? '1 km altı' : `yaklaşık ${far(h.vis)}`, [h.vis < 1000 ? 'trafikte dikkat' : '', d.ob && d.ob.vis != null && now() - d.ob.ts < 1.5 * HOUR ? `${esc(d.station.name)} (${nf(d.station.km)} km) ${clock(d.ob.ts)} ölçümü: ${far(d.ob.vis)}` : 'Yakında güncel ölçüm yok, bu yalnızca tahmin'].filter(Boolean).join('. ')],
     ...(l0 ? [['Kar sınırı', l0.hi < 100 ? 'deniz seviyesi' : `${m50(l0.lo)}–${m50(l0.hi)} m`, `${dayName(l0.ts, true)} ${clock(l0.ts)} civarındaki yağışta. ${{ snow: 'Burada kar beklenir', rain: 'Burada yağmur beklenir', both: 'Burada kar da yağmur da olabilir' }[l0.here]}`]] : []),
     ['Gün doğumu', s.rise ? clock(s.rise) : null, s.set ? `gün batımı ${clock(s.set)}` : ''],
     ['Gün uzunluğu', len > 0 ? `${Math.floor(len / HOUR)} sa ${Math.round(len % HOUR / 60)} dk` : null, 'gün doğumundan batımına'],
@@ -7122,7 +7179,7 @@ function facts(d) {
 function alertText(w) {
   const at = `${dayName(w.ts, true)} ${clock(w.ts)} civarı`, n = nf(Math.abs(w.v ?? 0));
   return { gust: ['Kuvvetli rüzgâr', `${at} hamle ${n} km/sa.`], rain: ['Yoğun yağış', `${at} başlayarak 6 saatte ${n} mm.`], thunder: ['Gök gürültülü sağanak', `${at}.`], snow: ['Kar', `${at} başlayarak toplam ${n} cm.`], ice: ['Buzlanma', `${at} donan yağmur. Yollar çok kaygan olabilir.`],
-    road: ['Yolda buzlanma riski', `${at} ıslak zemin donabilir. Köprü ve gölgede kalan yollara dikkat.`], heat: ['Aşırı sıcak', `${at} hissedilen ${deg(w.v)}.`], frost: ['Don', `${at} ${deg(w.v)}.`], fog: ['Sis', `${at} görüş düşecek.`] }[w.type];
+    road: ['Yolda buzlanma riski', `${at} ıslak zemin donabilir. Köprü ve gölgede kalan yollara dikkat.`], heat: ['Aşırı sıcak', `${at} hissedilen ${deg(w.v)}.`], frost: ['Don', `${at} ${deg(w.v)}.`], fog: ['Sis', `${at} görüş 1 km altına düşebilir.`] }[w.type];
 }
 
 // Yalnızca gerçek ölçümler: 90 dakikadan eskisi gösterilmez.
@@ -7130,7 +7187,7 @@ function measured() {
   const box = $('live'); box.hidden = S.place.tz !== 'Europe/Istanbul' || S.live === undefined; if (box.hidden) return;
   const t = now(), all = (S.live ?? []).filter(o => t - o.ts < 5400 && o.ts < t + 600), by = f => all.reduce((a, b) => f(b) > f(a) ? b : a);
   if (all.length < 5) { box.innerHTML = '<h2>Şu an ölçülen</h2><p>İstasyon ölçümleri şu an alınamıyor.</p>'; return; }
-  const row = (o, val, what = '') => `<div><b>${esc(o.name)}</b><span>${val}</span><small>${[what, o.snow ? 'kar yağıyor' : o.rain ? 'yağmur yağıyor' : '', `saat ${clock(o.ts)}`].filter(Boolean).join(', ')}</small></div>`;
+  const row = (o, val, what = '') => `<div><b>${esc(o.name)}</b><span>${val}</span><small>${[what, o.snow ? 'kar yağıyor' : o.rain ? 'yağmur yağıyor' : '', o.vis !== null && o.vis < 5000 ? `${o.vis < 1000 ? 'sis' : 'pus'}, görüş ${far(o.vis)}` : '', `saat ${clock(o.ts)}`].filter(Boolean).join(', ')}</small></div>`;
   const near = all.map(o => ({ ...o, km: distance(S.place.lat, S.place.lon, o.lat, o.lon) })).filter(o => o.km < 80).sort((a, b) => a.km - b.km).slice(0, 3), wind = o => Math.max(o.wind ?? 0, o.gust ?? 0), hot = by(o => o.t), cold = by(o => -o.t), blow = by(wind);
   box.innerHTML = `<h2>Şu an ölçülen</h2>${near.length ? '<h3>Çevreniz</h3>' + near.map(o => row(o, deg(o.t), `${nf(o.km)} km uzakta`)).join('') : ''}<h3>Türkiye</h3>${row(hot, deg(hot.t), 'en sıcak')}${row(cold, deg(cold.t), 'en soğuk')}${row(blow, `${nf(wind(blow))} km/sa`, 'en rüzgârlı')}<small>${all.length} istasyonun ${all.filter(o => o.rain).length} tanesi yağış bildiriyor${all.some(o => o.snow) ? `, ${all.filter(o => o.snow).length} tanesinde kar var` : ''}. Bunlar tahmin değil, havalimanı istasyonlarının son 90 dakikadaki ölçümleri.</small>`;
 }

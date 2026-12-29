@@ -52,7 +52,26 @@ Buzlanma: son 6 saatte yağış (olasılık en az %40) ve sıcaklık en çok 1,5
 
 Kar sınırı: bir istasyonun tahmininden, en az 300 m yükseklik farkı olan komşusundaki yağışın türü çıkarıldı. Yalnızca 6 istasyon çifti ve 425 yağışlı saat vardı; doğruluk %87. Sınırın 300-600 m altında kar %2, 300-600 m üstünde %75 görüldü. Uygulama bu yüzden 600 m'lik aralık gösterir.
 
+## Görüş, sis ve bulut (Kasım-Aralık 2026)
+
+43 istasyon. Görüş formülü 58.744 saatlik ölçümle kuruldu. Uygulamanın eski ve yeni hâli aynı 8.194 saatte çalıştırıldı, istasyonun bir saat önceki ölçümü biliniyordu:
+
+| | Eski | Yeni |
+|---|---|---|
+| 5 km altı görüşü yakalama, 1 saat sonrası | %13 | %87 |
+| 5 km altı için boşa söyleme | %63 | %23 |
+| 1 km altı sisi yakalama | %4 | %77 |
+| 1 km altı için boşa söyleme | %91 | %42 |
+| 5 km altı görüşü yakalama, 6 saat sonrası | %13 | %66 |
+| Görüş hatası, 1 saat sonrası | 1,32 km | 0,43 km |
+| Bulutlu/açık isabeti, 1 / 3 / 6 saat sonrası | %71 | %89 / %82 / %77 |
+
+Bu tablo formülün kurulduğu istasyonları da içerir. Yalnızca formülün görmediği istasyonlarda, 1 saat sonrası için 5 km altında yakalama %78, boşa söyleme %26; 1 km altında %67 ve %31.
+Ölçüm olmadan, bir gün önceden sis hâlâ zor: görülmeyen istasyonlarda 1 km altının yaklaşık %18'i, 5 km altının %38'i doğru saatte yakalandı.
+Sis yereldir: 11-60 km arasındaki istasyon çiftlerinde birinin ölçümü ötekinin görüşünü az açıkladı. Bu yüzden ölçümün payı uzaklıkla hızla azaltılır (15 km'de yaklaşık üçte bir) ve ölçüm ekranda uzaklığıyla ayrıca yazılır.
+Bulut karşılaştırması METAR'a göredir; yüksek ince bulutlar orada çoğu kez bildirilmez.
+
 ## Sınırlar
 - Ocak-Ağustos arası ölçülmedi; uygulama her yer için son 45 günden kendi ölçümünü yapıp gösterir.
 - İstasyondan uzaklaştıkça ya da yükseklik farkı büyüdükçe düzeltme bilerek zayıflatılır; o noktadaki hata daha yüksek olabilir.
-- Rüzgâr, bulut, kar kalınlığı ve 5 günden ötesi bu çalışmada sınanmadı.
+- Rüzgâr, kar kalınlığı ve 5 günden ötesi bu çalışmada sınanmadı.
