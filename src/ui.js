@@ -1,7 +1,7 @@
 import { MODELS, sunTimes, moonPhase, warnings, snowLine } from './engine.js';
 import { store, load, geocode, dayKeyFor, distance, fold } from './api.js';
 import { PROVINCES, DISTRICTS } from './places.js';
-import { scene, outfit, person, listWords } from './scene.js';
+import { scene, poster, outfit, person, listWords } from './scene.js';
 
 const $ = id => document.getElementById(id), HOUR = 3600;
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
@@ -29,9 +29,9 @@ const windName = d => WINDS[Math.round(d / 45) % 8];
 
 function icon(k, day = true) {
   const sun = (x, y, r) => `<circle cx="${x}" cy="${y}" r="${r}" fill="var(--sun)"/>` + [...Array(8)].map((_, i) => { const a = i * Math.PI / 4, c = Math.cos(a), s = Math.sin(a); return `<path d="M${x + c * (r + 3)} ${y + s * (r + 3)}L${x + c * (r + 6)} ${y + s * (r + 6)}" stroke="var(--sun)" stroke-width="2.4" stroke-linecap="round"/>`; }).join('');
-  const moon = (x, y, s) => `<path transform="translate(${x} ${y}) scale(${s})" d="M4-10A10 10 0 1 0 9 5 8 8 0 0 1 4-10z" fill="#dfe6ff"/>`;
+  const moon = (x, y, s) => `<path transform="translate(${x} ${y}) scale(${s})" d="M4-10A10 10 0 1 0 9 5 8 8 0 0 1 4-10z" fill="var(--moon)"/>`;
   const cloud = (x, y, s, c) => `<path transform="translate(${x} ${y}) scale(${s})" d="M-11 8a6.5 6.5 0 0 1-.6-13A9.500 9.500 0 0 1 6.500-6.500 7.300 7.300 0 0 1 10.500 8z" fill="${c}"/>`;
-  const L = '#f1f6fb', D = '#b4c5d6';
+  const L = 'var(--c1)', D = 'var(--c2)';
   const drops = (n, w, l = 6) => [...Array(n)].map((_, i) => `<path d="M${20 - (n - 1) * 3.5 + i * 7} 28.500l-${l / 3} ${l}" stroke="var(--rain)" stroke-width="${w}" stroke-linecap="round"/>`).join('');
   const flakes = n => [...Array(n)].map((_, i) => `<circle cx="${20 - (n - 1) * 4 + i * 8}" cy="${31 + i % 2 * 3}" r="2" fill="var(--rain)"/>`).join('');
   const body = {
@@ -53,8 +53,13 @@ function stage(h) { // yalnızca değişince çizilir; animasyonlar baştan baş
   const s = scene(h, moonPhase(h.ts), S.place.lat < 0), o = outfit(h), root = document.documentElement;
   if (s.key !== sceneKey) {
     sceneKey = s.key; $('scene').innerHTML = s.html;
-    s.colors.forEach((c, i) => root.style.setProperty(['--s1', '--s2', '--s3', '--hill'][i], c)); document.querySelector('meta[name=theme-color]').content = s.colors[0];
+    s.colors.forEach((c, i) => root.style.setProperty(['--s1', '--s2', '--far', '--mid', '--sky-ink', '--cl'][i], c)); document.querySelector('meta[name=theme-color]').content = s.colors[0];
   }
+  root.classList.toggle('night', h.elev < -4); // zemin gökyüzüyle birlikte koyulaşır
+  // Güneş ve ay saate göre yayda ilerler; güneş doğuşta ve batışta tepelerin arkasındadır.
+  const day = S.d.daily.find(x => x.key === key(h.ts)), sun = day ? sunTimes(day.ts, day.ts + 86400, S.place.lat, S.place.lon) : {}, up = sun.rise && sun.set, len = up ? sun.set - sun.rise : 1;
+  const f = !up ? .5 : h.elev < -4 ? ((h.ts - sun.set + 86400) % 86400) / (86400 - len) : Math.min(1, Math.max(0, (h.ts - sun.rise) / len));
+  root.style.setProperty('--ox', 54 + 34 * f + '%'); root.style.setProperty('--oy', 50 - 32 * Math.sin(Math.PI * Math.min(1, f)) + '%');
   if (o.key !== fitKey) { fitKey = o.key; $('person').innerHTML = person(o); }
   $('person').setAttribute('aria-label', `Havaya göre giyinmiş karakter: ${listWords(o.items)}`);
   $('wear').textContent = `${S.i ? `${$('when').textContent} için` : 'Şimdi'} çıkacaksanız: ${listWords(o.items)}.${o.windy ? ' Rüzgâr sert, savrulabilecek şeylere dikkat.' : ''}`;
@@ -82,7 +87,8 @@ function ahead(d) {
     const at = i => i >= x.rows.length ? '24:00' : clock(x.rows[i].ts), water = x.snowCm >= 1 ? `, ${nf(x.snowCm)} cm` : x.mm >= 0.1 ? `, ${nf(x.mm, x.mm < 10 ? 1 : 0)} mm` : '';
     const when = !runs.length ? '' : runs.length === 1 && runs[0][1] - runs[0][0] >= x.rows.length ? 'gün boyu' : runs.length > 2 ? `${at(runs[0][0])}–${at(runs.at(-1)[1])} arasında aralıklarla` : runs.map(r => `${at(r[0])}–${at(r[1])}`).join(' ve ');
     const rain = RAINY.includes(x.kind) ? `${SORT[x.kind]}${when ? ` ${when}` : ', saati belirsiz'}, %${x.pop}${water}.` : when ? `${when} hafif yağış olabilir, %${x.pop}.` : x.pop >= 15 ? `Yağış beklenmiyor, ihtimal %${x.pop}.` : 'Yağış beklenmiyor.';
-    return `<p><b>${esc(dayName(x.ts, true))}</b> ${deg(x.min)} / ${deg(x.max)}. ${rain}${(x.gust ?? 0) >= 50 ? ` Rüzgâr hamlesi ${nf(x.gust)} km/sa.` : ''}</p>`;
+    const c = poster(x.kind);
+    return `<p style="background:${c.bg};color:${c.ink}"><b>${esc(dayName(x.ts, true))}</b><strong>${deg(x.min)} / ${deg(x.max)}</strong>${icon(x.kind)}<span>${rain}${(x.gust ?? 0) >= 50 ? ` Rüzgâr hamlesi ${nf(x.gust)} km/sa.` : ''}</span></p>`;
   }).join('');
 }
 function readout() {
@@ -98,8 +104,8 @@ const rainText = r => r.pop >= 15 ? '%' + r.pop : '';
 const hourCell = (r, i, a) => { const first = i && key(r.ts) !== key(a[i - 1].ts); return `<div class="hour"><p${first ? ' class="day"' : ''}>${first ? esc(dayName(r.ts)) : clock(r.ts)}</p>${icon(r.kind, r.day)}<p class="t">${deg(r.t)}</p><p class="w">${rainText(r)}</p><p title="Rüzgâr, km/sa">${arrow(r.dir)}${r.wind === null ? '' : nf(r.wind)}</p></div>`; };
 function hours(list) { // simgeler, altında sıcaklık çizgisi, altında yağış olasılığı
   const W = 62, lo = Math.min(...list.map(r => r.t)), hi = Math.max(...list.map(r => r.t)), y = t => 80 - (t - lo) / Math.max(4, hi - lo) * 48, x = i => W * (i + .5);
-  let d = `M${x(0)} ${y(list[0].t)}`; for (let i = 1; i < list.length; i++) { const m = (x(i - 1) + x(i)) / 2; d += `C${m} ${y(list[i - 1].t)} ${m} ${y(list[i].t)} ${x(i)} ${y(list[i].t)}`; }
-  return `<div class="strip">${list.map(hourCell).join('')}<svg width="${W * list.length}" height="96" aria-hidden="true"><defs><linearGradient id="lg" x2="0" y2="1"><stop stop-color="#ffd27a" stop-opacity=".4"/><stop offset="1" stop-color="#ffd27a" stop-opacity="0"/></linearGradient></defs><path d="${d}V96H${x(0)}z" fill="url(#lg)"/><path d="${d}" fill="none" stroke="var(--warm)" stroke-width="3"/>${list.map((r, i) => `<circle cx="${x(i)}" cy="${y(r.t)}" r="3.500" fill="#fff"/><text x="${x(i)}" y="${y(r.t) - 11}">${deg(r.t)}</text>`).join('')}</svg></div>`;
+  let d = `M0 ${y(list[0].t)}H${x(0)}`; for (let i = 1; i < list.length; i++) { const m = (x(i - 1) + x(i)) / 2; d += `C${m} ${y(list[i - 1].t)} ${m} ${y(list[i].t)} ${x(i)} ${y(list[i].t)}`; }
+  return `<div class="strip">${list.map(hourCell).join('')}<svg width="${W * list.length}" height="112" aria-hidden="true"><defs><linearGradient id="lg">${list.map((r, i) => `<stop offset="${((i + .5) / list.length).toFixed(4)}" stop-color="${tone(r.t)}"/>`).join('')}</linearGradient></defs><path d="${d}H${W * list.length}V112H0z" fill="url(#lg)"/>${list.map((r, i) => `<text x="${x(i)}" y="${y(r.t) - 9}">${deg(r.t)}</text>`).join('')}</svg></div>`;
 }
 function rain(list) {
   const sum = list.reduce((a, r) => a + r.mm, 0), top = Math.max(...list.map(r => r.mm)), at = list.findIndex(r => r.mm === top), scale = Math.max(1, top);

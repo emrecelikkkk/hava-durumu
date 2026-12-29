@@ -1,25 +1,27 @@
 // Üst sahne ve giyinen karakter. Veri almaz, ağ kullanmaz: bir saatlik tahmini SVG'ye çevirir.
 const WATER = ['drizzle', 'rain', 'heavy', 'sleet', 'thunder'];
 const isWindy = h => (h.wind ?? 0) >= 30 || (h.gust ?? 0) >= 50;
-// [üst, orta, ufuk, tepe]
-const DAY = { clear: ['#0f5fb0', '#3389d6', '#7cbdea', '#2f8f5b'], partly: ['#1a5fa8', '#4189c7', '#86b9de', '#37875b'], cloudy: ['#3b546d', '#587490', '#889fb3', '#466f5f'], fog: ['#54636f', '#74838e', '#9aa6ae', '#5f746c'],
-  rain: ['#203449', '#365068', '#567187', '#2f5650'], thunder: ['#191f36', '#2c3653', '#48536f', '#2a4448'], snow: ['#3c6a93', '#5f91b6', '#9fc4db', '#e9f3f9'] };
-const NIGHT = { clear: ['#060d28', '#132054', '#2c3a78', '#12303f'], partly: ['#091129', '#18254f', '#303f6c', '#14303d'], cloudy: ['#111929', '#212c42', '#374459', '#1b3138'], fog: ['#1a222e', '#303a47', '#4b5663', '#27373c'],
-  rain: ['#0b1420', '#172537', '#293a50', '#142a30'], thunder: ['#090c1a', '#171c33', '#2b3150', '#12232a'], snow: ['#15254a', '#2c436f', '#56719b', '#b9cde0'] };
-const DUSK = ['#2c4783', '#a35f80', '#ee9f62', '#3a4d63'];
+// [gök üst, gök alt, uzak tepe, orta tepe, yazı, bulut]
+const INK = '#0c2740', W = '#ffffff';
+const DAY = { clear: ['#58b7ee', '#aedcf8', '#7cc48d', '#3f9d6a', INK, W], partly: ['#6cb9e6', '#bce0f3', '#86c094', '#4b9a72', INK, W], cloudy: ['#a6bac9', '#d3dde4', '#8fa99f', '#5f8579', INK, '#eef3f6'], fog: ['#b9c4ca', '#dfe4e6', '#a9b7b5', '#879a98', INK, '#eef1f2'],
+  rain: ['#2f4f69', '#50738d', '#3f6b66', '#2a5150', W, '#44647d'], thunder: ['#2e3152', '#545880', '#3d4a5c', '#2a3646', W, '#454a72'], snow: ['#9cc3dc', '#d6e8f2', '#b4cddd', '#dbe8f0', INK, W] };
+const NIGHT = { clear: ['#0c1840', '#2a3a78', '#1f3a5a', '#162a45', W, '#33457d'], partly: ['#101c45', '#2d3c74', '#213b58', '#172b44', W, '#33457d'], cloudy: ['#1c2740', '#384762', '#2a3b50', '#1d2c40', W, '#32415c'], fog: ['#2a3441', '#4a5664', '#3a4854', '#2b3843', W, '#414d5b'],
+  rain: ['#101c2e', '#2b3f59', '#213647', '#172838', W, '#2a3d56'], thunder: ['#11132a', '#2f3258', '#22283f', '#171c2f', W, '#2b2f52'], snow: ['#1f3560', '#47628e', '#54709a', '#8aa3c4', W, '#3f5a88'] };
+const DUSK = ['#3d3a74', '#b84f72', '#7a3f6b', '#4a2f5a', W, '#8a4a78'];
 const group = k => k === 'thunder' || k === 'snow' || k === 'fog' || k === 'clear' || k === 'partly' ? k : WATER.includes(k) ? 'rain' : 'cloudy';
 const rnd = n => { const x = Math.sin(n * 127.1 + 3) * 43758.5453; return x - Math.floor(x); };
 const many = (n, f) => [...Array(n)].map((_, i) => f(i)).join('');
 
+// Üç günlük şeritler de günün kendi gökyüzü rengini taşır.
+export const poster = k => { const c = DAY[group(k)]; return { bg: c[0], ink: c[4] }; };
 export function scene(h, moon, south) {
   const g = group(h.kind), night = h.elev < -4, dusk = !night && h.elev < 6 && (g === 'clear' || g === 'partly'), windy = isWindy(h);
   const colors = dusk ? DUSK : (night ? NIGHT : DAY)[g], amount = { drizzle: 26, sleet: 30, rain: 55, thunder: 75, heavy: 95 }[h.kind] ?? 0;
   const pace = windy ? .45 : 1, clouds = { clear: 0, partly: 3, cloudy: h.kind === 'mostly' ? 5 : 8, fog: 3, rain: 8, thunder: 9, snow: 6 }[g];
-  const tint = night ? '#5a6a8a' : dusk ? '#f6cdb4' : { rain: '#7f93a6', thunder: '#5a6480', snow: '#dfeaf3', cloudy: '#c3d0dc' }[g] ?? '#ffffff';
   let s = '';
   if (night && ['clear', 'partly'].includes(g)) s += many(g === 'clear' ? 70 : 35, i => `<i class="star" style="left:${rnd(i) * 100}%;top:${rnd(i + 90) * 62}%;scale:${.5 + rnd(i + 40)};animation-delay:-${rnd(i + 7) * 4}s"></i>`);
-  if (['clear', 'partly'].includes(g) || h.kind === 'mostly') s += night ? moonSvg(moon, south) : `<svg class="sun" viewBox="0 0 200 200"><circle class="halo" cx="100" cy="100" r="92" fill="#ffe9a5" opacity=".28"/><g class="rays" stroke="#ffe08a" stroke-width="7" stroke-linecap="round">${many(12, i => `<path d="M100 26V8" transform="rotate(${i * 30} 100 100)"/>`)}</g><circle cx="100" cy="100" r="58" fill="${dusk ? '#ffb35c' : '#ffd34d'}"/><circle cx="82" cy="82" r="24" fill="#fff" opacity=".28"/></svg>`;
-  s += many(clouds, i => { const w = 170 + rnd(i + 20) * 190, t = (46 + rnd(i + 31) * 60) * pace; return `<svg class="cloud" viewBox="0 0 200 90" style="--cl:${tint};--r:${rnd(i + 5) * 100};width:${w}px;top:${5 + rnd(i + 11) * 36}%;opacity:${(night ? .5 : .62) + rnd(i) * .3};animation-duration:${t}s;animation-delay:-${rnd(i + 3) * t}s"><path d="M42 84a30 30 0 0 1-2-60 46 46 0 0 1 84-8 34 34 0 0 1 40 24 23 23 0 0 1-6 44z"/></svg>`; });
+  if (['clear', 'partly'].includes(g) || h.kind === 'mostly') s += night ? moonSvg(moon, south) : `<svg class="orb" viewBox="0 0 400 400"><g fill="${dusk ? '#ffb27a' : '#fff'}" fill-opacity=".17"><circle cx="200" cy="200" r="198"/><circle cx="200" cy="200" r="146"/><circle cx="200" cy="200" r="98"/></g><circle cx="200" cy="200" r="56" fill="${dusk ? '#ffb04a' : '#ffc21f'}"/></svg>`;
+  s += many(clouds, i => { const w = 170 + rnd(i + 20) * 190, t = (46 + rnd(i + 31) * 60) * pace; return `<svg class="cloud" viewBox="0 0 200 90" style="--r:${rnd(i + 5) * 100};width:${w}px;top:${5 + rnd(i + 11) * 36}%;animation-duration:${t}s;animation-delay:-${rnd(i + 3) * t}s"><path class="under" d="M42 84a30 30 0 0 1-2-60 46 46 0 0 1 84-8 34 34 0 0 1 40 24 23 23 0 0 1-6 44z"/><path d="M42 84a30 30 0 0 1-2-60 46 46 0 0 1 84-8 34 34 0 0 1 40 24 23 23 0 0 1-6 44z"/></svg>`; });
   s += many(amount, i => { const t = (.65 + rnd(i) * .5); return `<i class="drop" style="left:${rnd(i + 60) * 112}%;--r:${rnd(i + 8) * 110};opacity:${.35 + rnd(i + 2) * .6};animation-duration:${t}s;animation-delay:-${rnd(i + 13) * t}s"></i>`; });
   if (g === 'snow' || h.kind === 'sleet') s += many(g === 'snow' ? 70 : 24, i => { const t = (7 + rnd(i) * 8) * (windy ? .55 : 1), z = 3 + rnd(i + 5) * 6; return `<i class="flake" style="left:${rnd(i + 33) * 100}%;--r:${rnd(i + 8) * 100};width:${z}px;height:${z}px;opacity:${.5 + rnd(i + 2) * .5};animation-duration:${t}s;animation-delay:-${rnd(i + 13) * t}s"></i>`; });
   if (g === 'fog') s += many(6, i => `<i class="mist" style="top:${22 + i * 12}%;animation-delay:-${i * 5}s"></i>`);
@@ -28,8 +30,8 @@ export function scene(h, moon, south) {
   return { key: [g, h.kind, night, dusk, windy].join(), html: s, colors };
 }
 function moonSvg(p, south) {
-  const k = Math.cos(2 * Math.PI * p), flip = (p > .5) !== south, r = 44;
-  return `<svg class="moon" viewBox="0 0 120 120"><circle class="halo" style="transform-origin:60px 60px" cx="60" cy="60" r="58" fill="#cdd9ff" opacity=".14"/><circle cx="60" cy="60" r="${r}" fill="#8fa0cc" opacity=".35"/><path transform="translate(60 60) scale(${flip ? -1 : 1} 1)" d="M0 ${-r}A${r} ${r} 0 0 1 0 ${r}A${Math.abs(k) * r} ${r} 0 0 ${k > 0 ? 0 : 1} 0 ${-r}z" fill="#f3f1dc"/></svg>`;
+  const k = Math.cos(2 * Math.PI * p), flip = (p > .5) !== south, r = 50;
+  return `<svg class="orb" viewBox="0 0 400 400"><g fill="#cdd9ff" fill-opacity=".07"><circle cx="200" cy="200" r="198"/><circle cx="200" cy="200" r="146"/><circle cx="200" cy="200" r="98"/></g><circle cx="200" cy="200" r="${r}" fill="#8fa0cc" opacity=".3"/><path transform="translate(200 200) scale(${flip ? -1 : 1} 1)" d="M0 ${-r}A${r} ${r} 0 0 1 0 ${r}A${Math.abs(k) * r} ${r} 0 0 ${k > 0 ? 0 : 1} 0 ${-r}z" fill="#ffeec2"/></svg>`;
 }
 
 // Kıyafet seçimi: soğuk ve kar önce gelir, yağmurda şemsiye her kıyafete eklenir.

@@ -159,7 +159,7 @@ export async function previousRuns(lat, lon, days) {
 // Yakındaki istasyona göre öğrenme; günde iki kez yenilenir.
 export async function calibration(lat, lon) {
   for (const s of nearStations(lat, lon)) {
-    const key = 'cal2:' + s.id, hit = cached(key, 12 * HOUR);
+    const key = 'cal3:' + s.id, hit = cached(key, 12 * HOUR);
     if (hit && hit.v.dim !== undefined) return { ...hit.v, station: { ...hit.v.station, km: s.km } };
     const old = cached(key, 30 * DAY), again = old && { ...old.v, station: { ...old.v.station, km: s.km } }; // yenilenemezse bir aya kadar eskisi geçerli
     if (cached('no:' + s.id, HOUR)) { if (again) return again; continue; } // az önce başarısız olan istasyonu zorlama
@@ -169,7 +169,9 @@ export async function calibration(lat, lon) {
       if (obs.size < 14 * 24) { keep('no:' + s.id, 1); continue; }
       const prev = await previousRuns(s.lat, s.lon, 45), skill = learn(prev, obs, now);
       if (!skill) continue;
-      return keep(key, { station: s, dim: dimness(list), skill, tests: LEADS.map(L => backtest(prev, obs, L)).filter(Boolean) });
+      const tests = LEADS.map(L => backtest(prev, obs, L)).filter(Boolean);
+      if (tests[0]?.mae > 4.5) { keep('no:' + s.id, 1); continue; } // hiçbir tahmine uymuyorsa istasyonun yeri ya da ölçümü yanlıştır
+      return keep(key, { station: s, dim: dimness(list), skill, tests });
     } catch (e) { keep('no:' + s.id, 1); if (again) return again; if (e.status === 429) break; }
   }
   return null;

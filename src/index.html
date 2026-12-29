@@ -5,13 +5,14 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Hava Durumu</title>
 <meta name="description" content="Yedi meteoroloji merkezinin tahminini birleştiren, en yakın istasyona göre düzelten hava durumu.">
-<meta name="theme-color" content="#0f5fb0">
+<meta name="theme-color" content="#58b7ee">
 <!--PWA-->
 <style>/*CSS*/</style>
 </head>
 <body>
-<div id="scene" aria-hidden="true"></div>
 <header id="hero">
+  <div id="scene" aria-hidden="true"></div>
+  <svg id="land" viewBox="0 0 400 300" preserveAspectRatio="none" aria-hidden="true"><path class="far" d="M0 96C48 58 96 50 150 78S250 30 312 44S380 78 400 70V300H0z"/><path class="mid" d="M0 168C60 118 120 128 176 150S290 100 340 112S390 132 400 128V300H0z"/><path class="front" d="M0 214C70 196 130 222 200 214S320 172 400 186V300H0z"/></svg>
   <div class="bar">
     <form id="search" role="search">
       <label class="vh" for="q">Şehir ya da ilçe ara</label>
@@ -31,17 +32,16 @@
     <p id="feels"></p>
     <div id="status" role="status"></div>
   </div>
-  <svg id="hill" viewBox="0 0 1200 260" preserveAspectRatio="none" aria-hidden="true"><defs><linearGradient id="hg" x2="0" y2="1"><stop offset="0" stop-color="var(--hill)"/><stop offset=".45" stop-color="var(--hill)" stop-opacity=".75"/><stop offset="1" stop-color="var(--hill)" stop-opacity="0"/></linearGradient></defs><path d="M0 96C180 20 330 30 520 78S940 130 1200 40V260H0z" fill="url(#hg)" opacity=".55"/><path d="M0 150C260 120 420 60 700 74S1060 110 1200 96V260H0z" fill="url(#hg)"/></svg>
   <div id="person" role="img"></div>
-  <div id="slide"><label for="scrub">Saati kaydırın, gökyüzü ve kıyafet değişsin</label><input id="scrub" type="range" min="0" max="24" value="0"></div>
+  <div id="slide"><label for="scrub">Saati kaydırın, gökyüzü değişsin</label><input id="scrub" type="range" min="0" max="24" value="0"></div>
 </header>
 <main>
-  <section id="brief" class="card"><h2>Kısa özet</h2><p id="story"></p><p id="wear"></p><div id="ahead"></div><div id="alerts"></div><p id="official">Resmî uyarılar bu uygulamada görünmez, denizdeki fırtına da hesaplanmaz. <span>Meteoroloji’nin uyarıları için <a href="https://www.mgm.gov.tr/meteouyari/turkiye.aspx" rel="noopener" target="_blank">MeteoUyarı</a> sayfasına bakın, kendi uygulamasının bildirimlerini açık tutun.</span></p></section>
-  <section id="rain" class="card"></section>
-  <section id="hours" class="card"><h2>Saat saat</h2><div class="scroll" id="hourlist" tabindex="0" role="group" aria-label="72 saatlik tahmin, yana kaydırılabilir"></div></section>
-  <section id="days" class="card"><h2>Önümüzdeki günler</h2><div id="daylist"></div></section>
-  <section id="trust" class="card"></section>
-  <dl id="facts" aria-label="Şu anki ayrıntılar"></dl>
+  <section id="brief"><h2 class="vh">Kısa özet</h2><p id="story"></p><div id="alerts"></div><div id="ahead"></div><p id="wear"></p><p id="official">Resmî uyarılar bu uygulamada görünmez, denizdeki fırtına da hesaplanmaz. <span>Meteoroloji’nin uyarıları için <a href="https://www.mgm.gov.tr/meteouyari/turkiye.aspx" rel="noopener" target="_blank">MeteoUyarı</a> sayfasına bakın, kendi uygulamasının bildirimlerini açık tutun.</span></p></section>
+  <section id="hours"><h2>Saat saat</h2><div class="scroll" id="hourlist" tabindex="0" role="group" aria-label="72 saatlik tahmin, yana kaydırılabilir"></div></section>
+  <section id="rain"></section>
+  <section id="days"><h2>Önümüzdeki günler</h2><div id="daylist"></div></section>
+  <section id="now"><h2>Şu anki ayrıntılar</h2><dl id="facts"></dl></section>
+  <section id="trust"></section>
   <footer id="foot"></footer>
 </main>
 <script type="module">/*JS*/</script>

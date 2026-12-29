@@ -140,6 +140,7 @@ test('şu an: yakın taze istasyon kuru diyorsa yağış yazılmaz, yağış diy
 test('istasyonlar doğru yerde: Ordu, Hakkâri, Bingöl, Şırnak, Ağrı', async () => {
   const { nearStations } = await import('../src/api.js'), id = (la, lo) => nearStations(la, lo)[0]?.id;
   assert.equal(id(40.98, 37.88), 'LTCB'); assert.equal(id(37.57, 43.74), 'LTCW'); assert.equal(id(38.88, 40.5), 'LTCU'); assert.equal(id(37.33, 42.19), 'LTCV'); assert.equal(id(39.72, 43.05), 'LTCO');
+  for (const [la, lo] of [[41.02, 40.52], [40.46, 39.48], [40.26, 40.22], [41.0, 39.72]]) assert.match(id(la, lo), /^LT|^UG/); // Rize, Gümüşhane, Bayburt, Trabzon
 });
 test('günlük uçlar saatlik değerlerin dışına taşar, don uyarısı aynı değeri kullanır', () => {
   const row = i => ({ ts: T0 + i * 3600, t: 5.5 + 5 * Math.cos((i - 14) / 24 * 2 * Math.PI), lo: 0, hi: 12, sd: 1, feels: 5, pop: 0, mm: 0, snowCm: 0, cloud: 10, wind: 5, gust: 9, vis: 10000, kind: 'clear', day: i % 24 > 6 && i % 24 < 18, elev: 1, uv: 1, ice: 0 });

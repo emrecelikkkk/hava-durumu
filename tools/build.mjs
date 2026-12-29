@@ -8,7 +8,7 @@ const js = ['engine.js', 'stations.js', 'api.js', 'places.js', 'scene.js', 'ui.j
   return names ? `const { ${names} } = (() => {\n${body}\nreturn { ${names} };\n})();` : body;
 }).join('\n');
 const RANGE = { latin: 'U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD', 'latin-ext': 'U+0100-0130,U+0132-0151,U+0154-02BA' };
-const fonts = [['Sofia Sans', 'sofia-sans']].flatMap(([n, f]) => Object.entries(RANGE).map(([s, u]) => `@font-face{font-family:'${n} Variable';font-weight:1 1000;font-display:swap;src:url(data:font/woff2;base64,${r(new URL(`fonts/${f}-${s}-wght-normal.woff2`, src)).toString('base64')}) format('woff2');unicode-range:${u}}`)).join('\n');
+const fonts = [['Sofia Sans', 'sofia-sans'], ['Bricolage Grotesque', 'bricolage-grotesque']].flatMap(([n, f]) => Object.entries(RANGE).map(([s, u]) => `@font-face{font-family:'${n} Variable';font-weight:1 1000;font-display:swap;src:url(data:font/woff2;base64,${r(new URL(`fonts/${f}-${s}-wght-normal.woff2`, src)).toString('base64')}) format('woff2');unicode-range:${u}}`)).join('\n');
 const html = t('index.html').replace('/*CSS*/', () => t('style.css').replace('/*FONTS*/', () => fonts)).replace('/*JS*/', () => js.replace(/<\/script/g, '<\\/script'))
   .replace('<!--PWA-->', '<link rel="manifest" href="manifest.webmanifest"><link rel="icon" href="icon.svg"><link rel="apple-touch-icon" href="icon.png">');
 mkdirSync(out, { recursive: true }); w(new URL('index.html', out), html);

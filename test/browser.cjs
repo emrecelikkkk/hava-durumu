@@ -36,7 +36,7 @@ async function open(b, broken = [], opt = {}) {
   const has = (p, s, t = 30000) => p.waitForFunction(s => document.body.innerText.includes(s), s, { timeout: t });
   T('normal akış', async () => {
     const p = await open(b); await has(p, 'Tahmin geçmişte ne kadar tuttu?'); await has(p, 'Hava kalitesi');
-    assert.equal(await p.locator('#live, #work').count(), 0); { const a = await p.locator('#ahead p').allInnerTexts(); assert.equal(a.length, 3); assert.match(a[0], /^Yarın/); for (const x of a) assert.match(x, /° \/ .*(%\d+|Yağış beklenmiyor)/); }
+    assert.equal(await p.locator('#live, #work').count(), 0); { const a = await p.locator('#ahead p').allInnerTexts(); assert.equal(a.length, 3); assert.match(a[0], /^Yarın/); for (const x of a) assert.match(x, /° \/ [\s\S]*(%\d+|Yağış beklenmiyor)/); }
     assert.equal(await p.locator('#daylist details').count(), 10); assert.equal(await p.locator('.hour').count() >= 49, true); assert.deepEqual(p.errors, []);
     if (shots) await p.screenshot({ path: shots + '/genis.png', fullPage: true });
     await p.locator('#scrub').focus(); for (let i = 0; i < 6; i++) await p.keyboard.press('ArrowRight'); assert.notEqual(await p.innerText('#when'), 'Şu an');
