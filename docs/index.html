@@ -6585,7 +6585,7 @@ const STATIONS = [["01M","Belmont",34.492,-88.201,173],
 
 return { STATIONS };
 })();
-const { store, request, parseModels, openMeteo, parseMetNo, metNo, distance, nearStations, parseObs, hourlyObs, observations, parsePrev, previousRuns, calibration, latestObs, air, fold, geocode, rawForecast, dayKeyFor, assemble, load, parseLive, live } = (() => {
+const { store, request, parseModels, openMeteo, parseMetNo, metNo, distance, nearStations, parseObs, hourlyObs, observations, parsePrev, previousRuns, calibration, latestObs, air, fold, geocode, lastForecast, rawForecast, dayKeyFor, assemble, load, parseLive, live } = (() => {
 // Ağ katmanı: her kaynak ayrı ayrı zaman aşımı, yeniden deneme ve önbellekle korunur.
 
 
@@ -6801,6 +6801,15 @@ async function geocode(name) {
 
 /* ---------- Hepsini birleştir ---------- */
 const placeKey = p => `${p.lat.toFixed(3)},${p.lon.toFixed(3)}`;
+// Cihazdaki son tahmin: önce tam bu yer, yoksa 10 km içindeki en yakını. Yolda, çekmeyen yerde ekran boş kalmasın.
+function lastForecast(p) {
+  const ok = c => c && c.v.time.at(-1) > Date.now() / 1000 + 6 * HOUR ? c : null, own = ok(cached('fc:' + placeKey(p), 3 * DAY));
+  if (own) return own;
+  let keys = []; try { keys = Object.keys(localStorage); } catch { return null; }
+  const head = PREFIX + 'c:fc:', near = keys.filter(k => k.startsWith(head)).map(k => { const [la, lo] = k.slice(head.length).split(',').map(Number); return { k, km: distance(p.lat, p.lon, la, lo) }; }).filter(x => x.km <= 10).sort((a, b) => a.km - b.km);
+  for (const x of near) { const c = ok(cached(x.k.slice((PREFIX + 'c:').length), DAY)); if (c) return c; }
+  return null;
+}
 // Sırayla dener: çok modelli -> tek model -> MET Norway -> cihazdaki son tahmin.
 async function rawForecast(p, force) {
   const key = 'fc:' + placeKey(p), fresh = cached(key, 900);
@@ -6811,8 +6820,8 @@ async function rawForecast(p, force) {
     if (err?.status === 429 && source === 'multi') continue; // kota doluysa aynı servise yeniden gitme
     try { const v = { ...(await get()), source }; keep(key, v); return { ...v, at: Date.now() / 1000 }; } catch (e) { err = e; if (globalThis.navigator?.onLine === false) break; }
   }
-  const old = cached(key, 3 * DAY);
-  if (old && old.v.time.at(-1) > Date.now() / 1000 + 6 * HOUR) return { ...old.v, at: old.at, stale: true };
+  const old = lastForecast(p);
+  if (old) return { ...old.v, at: old.at, stale: true };
   throw err;
 }
 const fmtDay = {};
@@ -6829,10 +6838,12 @@ async function load(p, { force = false, onUpdate }) {
   const extra = station(p).catch(() => ({}));
   const airP = air(p.lat, p.lon).catch(() => null);
   // Ana servis 4 saniyede yanıt vermezse beklerken yedeğin tahmini gösterilir.
-  let done = false; const main = rawForecast(p, force).finally(() => { done = true; });
-  sleep(4000).then(async () => { if (done) return; const v = { ...(await metNo(p.lat, p.lon)), source: 'metno' }; if (done) return;
-    keep('fc:' + placeKey(p), v); // ana servis yanıt vermeden internet kesilirse elde bu kalsın
-    onUpdate({ ...assemble(p, { ...v, at: Date.now() / 1000 }, {}), pending: true });
+  let done = false, shown = false; const main = rawForecast(p, force).finally(() => { done = true; });
+  // Sinyal zayıfsa denemeler uzun sürer; bu sırada cihazdaki son tahmin, saatiyle birlikte gösterilir.
+  sleep(1500).then(() => { const old = !done && !shown && lastForecast(p); if (old) onUpdate({ ...assemble(p, { ...old.v, at: old.at }, {}), pending: true, waiting: true }); }).catch(() => {});
+  sleep(4000).then(async () => { if (done) return; const v = { ...(await metNo(p.lat, p.lon)), source: 'metno' }; if (done) return; shown = true;
+    if (!cached('fc:' + placeKey(p), 3 * HOUR)) keep('fc:' + placeKey(p), v); // ana servis yanıt vermeden internet kesilirse elde bu kalsın
+    onUpdate({ ...assemble(p, { ...v, at: Date.now() / 1000 }, {}), pending: true, waiting: true });
   }).catch(() => {});
   const fc = await main;
   const quick = await Promise.race([extra, sleep(700)]);
@@ -6861,7 +6872,7 @@ async function askLive() {
   catch (e) { const old = cached('live3', 5400); if (old) return old.v; throw e; }
 }
 
-return { store, request, parseModels, openMeteo, parseMetNo, metNo, distance, nearStations, parseObs, hourlyObs, observations, parsePrev, previousRuns, calibration, latestObs, air, fold, geocode, rawForecast, dayKeyFor, assemble, load, parseLive, live };
+return { store, request, parseModels, openMeteo, parseMetNo, metNo, distance, nearStations, parseObs, hourlyObs, observations, parsePrev, previousRuns, calibration, latestObs, air, fold, geocode, lastForecast, rawForecast, dayKeyFor, assemble, load, parseLive, live };
 })();
 const { PROVINCES, DISTRICTS } = (() => {
 // 81 il merkezi: arama servisi yanıt vermese de Türkiye içinde arama çalışsın, konum da bir isimle gösterilsin diye.
@@ -7124,7 +7135,7 @@ function alertText(w) {
 function alerts() {
   const d = S.d; if (!d) return;
   const t = now(), w = warnings(d.hourly, t, d.daily), next = d.hourly.filter(r => r.ts >= t && r.ts < t + 48 * HOUR), noGust = next.filter(r => r.gust === null).length > next.length / 4, notes = [];
-  if (d.stale) notes.push('Bu tahmin güncel değil; yeni çıkan tehlikeler burada görünmeyebilir.');
+  if (d.stale || (d.waiting && now() - d.at > 3 * HOUR)) notes.push('Bu tahmin güncel değil; yeni çıkan tehlikeler burada görünmeyebilir.');
   if (noGust) notes.push('Şu an rüzgâr hamlesi verisi eksik; kuvvetli rüzgâr uyarısı hesaplanamıyor.');
   if (w.length) notes.push('Yukarıdaki uyarıları uygulama tahminden hesaplar, resmî değildir.');
   else if (!notes.length) notes.push('Uygulamanın tahmininde önümüzdeki 48 saat için uyarı gerektiren bir durum görünmüyor. Bu, resmî uyarı olmadığı anlamına gelmez.');
@@ -7134,10 +7145,10 @@ function alerts() {
 function status() {
   const d = S.d; if (!d) return;
   const h = Math.round((now() - d.at) / HOUR), t = clock(d.at) + (h >= 12 ? ` (${h} saat önce)` : '');
-  $('status').innerHTML = (d.stale ? `<span class="bad">Bağlantı kurulamadı. Gördüğünüz tahmin saat ${t} verisi.</span>` : `Saat ${t} güncellendi`) + (S.auto && S.lost ? ' <span class="bad">Konumunuz şu an alınamadı, tahmin son bilinen yeriniz için.</span>' : '') + ' <button type="button" id="again">Yenile</button>';
+  $('status').innerHTML = (d.stale ? `<span class="bad">Bağlantı kurulamadı. Gördüğünüz tahmin saat ${t} verisi.</span>` : d.waiting && d.source !== 'metno' ? `Yenileniyor… Gördüğünüz tahmin saat ${t} verisi.` : `Saat ${t} güncellendi`) + (S.auto && S.lost ? ' <span class="bad">Konumunuz şu an alınamadı, tahmin son bilinen yeriniz için.</span>' : '') + ' <button type="button" id="again">Yenile</button>';
 }
 function render() {
-  const d = S.d; $('hero').classList.remove('wait');
+  const d = S.d; S.drawn = now(); $('hero').classList.remove('wait');
   const all = d.hourly, s = Math.max(0, all.findIndex(r => r.ts > now()) - 1), f = Math.min(1, Math.max(0, (now() - all[s].ts) / HOUR)), b = all[s + 1];
   view = all.slice(s, s + 25);
   if (b) { const a = view[0], n = { ...a }; for (const k of ['t', 'lo', 'hi', 'feels', 'rh', 'dew', 'press', 'wind', 'gust', 'cloud', 'elev']) if (a[k] !== null && b[k] !== null) n[k] = a[k] + (b[k] - a[k]) * f; view[0] = n; }
@@ -7161,7 +7172,8 @@ async function go(p, { force = false, quiet = false } = {}) {
   S.place = p; store.set('place', p); chrome();
   if (moved) { S.i = 0; $('hero').classList.add('wait'); $('status').textContent = 'Tahmin alınıyor…'; for (const id of ['ahead', 'alerts', 'hourlist', 'rain', 'daylist', 'trust', 'facts', 'range']) $(id).innerHTML = ''; $('story').textContent = $('wear').textContent = ''; $('temp').textContent = '–'; $('cond').textContent = $('feels').textContent = $('when').textContent = ''; view = []; S.d = null; }
   else if (!quiet) $('status').textContent = 'Yenileniyor…';
-  try { await load(p, { force, onUpdate: d => { if (run !== S.run) return; S.d = d; render(); } }); }
+  try { await load(p, { force, onUpdate: d => { if (run !== S.run || (d.waiting && S.d && now() - S.d.at < 3 * HOUR)) return; S.d = d; render(); // geçici tahmin, elde taze olanın yerini almaz
+    } }); }
   catch (e) {
     if (run !== S.run) return; console.error(e); $('hero').classList.remove('wait');
     if (S.d) { S.d.stale = true; status(); alerts(); } else { $('status').innerHTML = `<span class="bad">${navigator.onLine === false ? 'İnternet bağlantısı yok.' : 'Hava durumu kaynaklarına ulaşılamadı.'}</span> Bağlantı gelince kendiliğinden yeniden denenecek. <button type="button" id="again">Şimdi dene</button>`; }
@@ -7208,8 +7220,9 @@ $('saved').addEventListener('click', e => { const b = e.target.closest('button')
 $('scrub').addEventListener('input', e => { S.i = +e.target.value; if (view.length) readout(); });
 $('status').addEventListener('click', e => { if (e.target.id === 'again') go(S.place, { force: true }); });
 $('trust').addEventListener('click', e => { const b = e.target.closest('[data-lead]'); if (b) { S.lead = +b.dataset.lead; $('trust').innerHTML = trust(S.d); $('trust').querySelector(`[data-lead="${S.lead}"]`)?.focus(); } });
-const refresh = () => { if (document.visibilityState === 'visible' && S.auto && now() - S.seen > 600) locate(true); if (document.visibilityState === 'visible' && (!S.d || S.d.stale || now() - S.d.at > (S.d.source === 'metno' ? 300 : 900))) go(S.place, { quiet: true }); };
-document.addEventListener('visibilitychange', refresh); addEventListener('online', refresh); setInterval(refresh, 60000);
+const refresh = () => {  if (document.visibilityState === 'visible' && S.auto && now() - S.seen > 600) locate(true); if (document.visibilityState === 'visible' && (!S.d || S.d.stale || now() - S.d.at > (S.d.source === 'metno' ? 300 : 900))) go(S.place, { quiet: true }); };
+// Uykudan dönünce eski saatin değeri "Şu an" diye kalmasın: ağ beklenmeden bugünkü saate göre yeniden çizilir.
+document.addEventListener('visibilitychange', () => { if (S.d && document.visibilityState === 'visible') { if (now() - S.drawn > 1800) S.i = 0; render(); } refresh(); }); addEventListener('online', refresh); setInterval(refresh, 60000);
 setInterval(() => { if (S.d && S.i === 0 && document.visibilityState === 'visible') render(); }, 300000);
 // Sahne ekrandan çıkınca animasyonlar durur: pil ve akıcılık için.
 new IntersectionObserver(e => document.body.classList.toggle('calm', !e[0].isIntersecting), { rootMargin: '-120px' }).observe($('hero'));

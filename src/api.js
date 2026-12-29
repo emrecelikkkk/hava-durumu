@@ -213,6 +213,15 @@ export async function geocode(name) {
 
 /* ---------- Hepsini birleştir ---------- */
 const placeKey = p => `${p.lat.toFixed(3)},${p.lon.toFixed(3)}`;
+// Cihazdaki son tahmin: önce tam bu yer, yoksa 10 km içindeki en yakını. Yolda, çekmeyen yerde ekran boş kalmasın.
+export function lastForecast(p) {
+  const ok = c => c && c.v.time.at(-1) > Date.now() / 1000 + 6 * HOUR ? c : null, own = ok(cached('fc:' + placeKey(p), 3 * DAY));
+  if (own) return own;
+  let keys = []; try { keys = Object.keys(localStorage); } catch { return null; }
+  const head = PREFIX + 'c:fc:', near = keys.filter(k => k.startsWith(head)).map(k => { const [la, lo] = k.slice(head.length).split(',').map(Number); return { k, km: distance(p.lat, p.lon, la, lo) }; }).filter(x => x.km <= 10).sort((a, b) => a.km - b.km);
+  for (const x of near) { const c = ok(cached(x.k.slice((PREFIX + 'c:').length), DAY)); if (c) return c; }
+  return null;
+}
 // Sırayla dener: çok modelli -> tek model -> MET Norway -> cihazdaki son tahmin.
 export async function rawForecast(p, force) {
   const key = 'fc:' + placeKey(p), fresh = cached(key, 900);
@@ -223,8 +232,8 @@ export async function rawForecast(p, force) {
     if (err?.status === 429 && source === 'multi') continue; // kota doluysa aynı servise yeniden gitme
     try { const v = { ...(await get()), source }; keep(key, v); return { ...v, at: Date.now() / 1000 }; } catch (e) { err = e; if (globalThis.navigator?.onLine === false) break; }
   }
-  const old = cached(key, 3 * DAY);
-  if (old && old.v.time.at(-1) > Date.now() / 1000 + 6 * HOUR) return { ...old.v, at: old.at, stale: true };
+  const old = lastForecast(p);
+  if (old) return { ...old.v, at: old.at, stale: true };
   throw err;
 }
 const fmtDay = {};
@@ -241,10 +250,12 @@ export async function load(p, { force = false, onUpdate }) {
   const extra = station(p).catch(() => ({}));
   const airP = air(p.lat, p.lon).catch(() => null);
   // Ana servis 4 saniyede yanıt vermezse beklerken yedeğin tahmini gösterilir.
-  let done = false; const main = rawForecast(p, force).finally(() => { done = true; });
-  sleep(4000).then(async () => { if (done) return; const v = { ...(await metNo(p.lat, p.lon)), source: 'metno' }; if (done) return;
-    keep('fc:' + placeKey(p), v); // ana servis yanıt vermeden internet kesilirse elde bu kalsın
-    onUpdate({ ...assemble(p, { ...v, at: Date.now() / 1000 }, {}), pending: true });
+  let done = false, shown = false; const main = rawForecast(p, force).finally(() => { done = true; });
+  // Sinyal zayıfsa denemeler uzun sürer; bu sırada cihazdaki son tahmin, saatiyle birlikte gösterilir.
+  sleep(1500).then(() => { const old = !done && !shown && lastForecast(p); if (old) onUpdate({ ...assemble(p, { ...old.v, at: old.at }, {}), pending: true, waiting: true }); }).catch(() => {});
+  sleep(4000).then(async () => { if (done) return; const v = { ...(await metNo(p.lat, p.lon)), source: 'metno' }; if (done) return; shown = true;
+    if (!cached('fc:' + placeKey(p), 3 * HOUR)) keep('fc:' + placeKey(p), v); // ana servis yanıt vermeden internet kesilirse elde bu kalsın
+    onUpdate({ ...assemble(p, { ...v, at: Date.now() / 1000 }, {}), pending: true, waiting: true });
   }).catch(() => {});
   const fc = await main;
   const quick = await Promise.race([extra, sleep(700)]);

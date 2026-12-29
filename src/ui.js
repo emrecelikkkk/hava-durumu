@@ -161,7 +161,7 @@ function alertText(w) {
 function alerts() {
   const d = S.d; if (!d) return;
   const t = now(), w = warnings(d.hourly, t, d.daily), next = d.hourly.filter(r => r.ts >= t && r.ts < t + 48 * HOUR), noGust = next.filter(r => r.gust === null).length > next.length / 4, notes = [];
-  if (d.stale) notes.push('Bu tahmin güncel değil; yeni çıkan tehlikeler burada görünmeyebilir.');
+  if (d.stale || (d.waiting && now() - d.at > 3 * HOUR)) notes.push('Bu tahmin güncel değil; yeni çıkan tehlikeler burada görünmeyebilir.');
   if (noGust) notes.push('Şu an rüzgâr hamlesi verisi eksik; kuvvetli rüzgâr uyarısı hesaplanamıyor.');
   if (w.length) notes.push('Yukarıdaki uyarıları uygulama tahminden hesaplar, resmî değildir.');
   else if (!notes.length) notes.push('Uygulamanın tahmininde önümüzdeki 48 saat için uyarı gerektiren bir durum görünmüyor. Bu, resmî uyarı olmadığı anlamına gelmez.');
@@ -171,10 +171,10 @@ function alerts() {
 function status() {
   const d = S.d; if (!d) return;
   const h = Math.round((now() - d.at) / HOUR), t = clock(d.at) + (h >= 12 ? ` (${h} saat önce)` : '');
-  $('status').innerHTML = (d.stale ? `<span class="bad">Bağlantı kurulamadı. Gördüğünüz tahmin saat ${t} verisi.</span>` : `Saat ${t} güncellendi`) + (S.auto && S.lost ? ' <span class="bad">Konumunuz şu an alınamadı, tahmin son bilinen yeriniz için.</span>' : '') + ' <button type="button" id="again">Yenile</button>';
+  $('status').innerHTML = (d.stale ? `<span class="bad">Bağlantı kurulamadı. Gördüğünüz tahmin saat ${t} verisi.</span>` : d.waiting && d.source !== 'metno' ? `Yenileniyor… Gördüğünüz tahmin saat ${t} verisi.` : `Saat ${t} güncellendi`) + (S.auto && S.lost ? ' <span class="bad">Konumunuz şu an alınamadı, tahmin son bilinen yeriniz için.</span>' : '') + ' <button type="button" id="again">Yenile</button>';
 }
 function render() {
-  const d = S.d; $('hero').classList.remove('wait');
+  const d = S.d; S.drawn = now(); $('hero').classList.remove('wait');
   const all = d.hourly, s = Math.max(0, all.findIndex(r => r.ts > now()) - 1), f = Math.min(1, Math.max(0, (now() - all[s].ts) / HOUR)), b = all[s + 1];
   view = all.slice(s, s + 25);
   if (b) { const a = view[0], n = { ...a }; for (const k of ['t', 'lo', 'hi', 'feels', 'rh', 'dew', 'press', 'wind', 'gust', 'cloud', 'elev']) if (a[k] !== null && b[k] !== null) n[k] = a[k] + (b[k] - a[k]) * f; view[0] = n; }
@@ -198,7 +198,8 @@ async function go(p, { force = false, quiet = false } = {}) {
   S.place = p; store.set('place', p); chrome();
   if (moved) { S.i = 0; $('hero').classList.add('wait'); $('status').textContent = 'Tahmin alınıyor…'; for (const id of ['ahead', 'alerts', 'hourlist', 'rain', 'daylist', 'trust', 'facts', 'range']) $(id).innerHTML = ''; $('story').textContent = $('wear').textContent = ''; $('temp').textContent = '–'; $('cond').textContent = $('feels').textContent = $('when').textContent = ''; view = []; S.d = null; }
   else if (!quiet) $('status').textContent = 'Yenileniyor…';
-  try { await load(p, { force, onUpdate: d => { if (run !== S.run) return; S.d = d; render(); } }); }
+  try { await load(p, { force, onUpdate: d => { if (run !== S.run || (d.waiting && S.d && now() - S.d.at < 3 * HOUR)) return; S.d = d; render(); // geçici tahmin, elde taze olanın yerini almaz
+    } }); }
   catch (e) {
     if (run !== S.run) return; console.error(e); $('hero').classList.remove('wait');
     if (S.d) { S.d.stale = true; status(); alerts(); } else { $('status').innerHTML = `<span class="bad">${navigator.onLine === false ? 'İnternet bağlantısı yok.' : 'Hava durumu kaynaklarına ulaşılamadı.'}</span> Bağlantı gelince kendiliğinden yeniden denenecek. <button type="button" id="again">Şimdi dene</button>`; }
@@ -245,8 +246,9 @@ $('saved').addEventListener('click', e => { const b = e.target.closest('button')
 $('scrub').addEventListener('input', e => { S.i = +e.target.value; if (view.length) readout(); });
 $('status').addEventListener('click', e => { if (e.target.id === 'again') go(S.place, { force: true }); });
 $('trust').addEventListener('click', e => { const b = e.target.closest('[data-lead]'); if (b) { S.lead = +b.dataset.lead; $('trust').innerHTML = trust(S.d); $('trust').querySelector(`[data-lead="${S.lead}"]`)?.focus(); } });
-const refresh = () => { if (document.visibilityState === 'visible' && S.auto && now() - S.seen > 600) locate(true); if (document.visibilityState === 'visible' && (!S.d || S.d.stale || now() - S.d.at > (S.d.source === 'metno' ? 300 : 900))) go(S.place, { quiet: true }); };
-document.addEventListener('visibilitychange', refresh); addEventListener('online', refresh); setInterval(refresh, 60000);
+const refresh = () => {  if (document.visibilityState === 'visible' && S.auto && now() - S.seen > 600) locate(true); if (document.visibilityState === 'visible' && (!S.d || S.d.stale || now() - S.d.at > (S.d.source === 'metno' ? 300 : 900))) go(S.place, { quiet: true }); };
+// Uykudan dönünce eski saatin değeri "Şu an" diye kalmasın: ağ beklenmeden bugünkü saate göre yeniden çizilir.
+document.addEventListener('visibilitychange', () => { if (S.d && document.visibilityState === 'visible') { if (now() - S.drawn > 1800) S.i = 0; render(); } refresh(); }); addEventListener('online', refresh); setInterval(refresh, 60000);
 setInterval(() => { if (S.d && S.i === 0 && document.visibilityState === 'visible') render(); }, 300000);
 // Sahne ekrandan çıkınca animasyonlar durur: pil ve akıcılık için.
 new IntersectionObserver(e => document.body.classList.toggle('calm', !e[0].isIntersecting), { rootMargin: '-120px' }).observe($('hero'));

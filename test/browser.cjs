@@ -69,5 +69,16 @@ async function open(b, broken = [], opt = {}) {
     await p.fill('#q', 'ankara'); await p.waitForTimeout(400); await p.keyboard.press('Enter'); await p.waitForFunction(() => document.querySelector('h1').textContent === 'Ankara'); await p.reload(); await has(p, 'güncellendi'); assert.equal(await p.innerText('h1'), 'Ankara'); assert.deepEqual(p.errors, []);
   });
   T('hiç veri yok: açık hata iletisi', async () => { const p = await open(b, ['om', 'met', 'obs', 'prev', 'air']); await has(p, 'ulaşılamadı'); assert.match(await p.innerText('#official'), /MeteoUyarı/); await p.click('#unit'); assert.deepEqual(p.errors, []); });
+  T('arka planda uyuyup internetsiz açılır: ekran o anki saate geçer', async () => {
+    const p = await open(b); await has(p, 'Hava kalitesi'); await p.locator('#scrub').focus(); await p.keyboard.press('ArrowRight'); const first = () => p.innerText('.hour >> nth=1'), old = await first();
+    p.broken = ['om:hang', 'met:hang', 'obs:hang', 'prev:hang', 'air:hang']; await p.clock.setSystemTime(Date.now() + 20 * 36e5); await p.evaluate(() => document.dispatchEvent(new Event('visibilitychange'))); await p.waitForTimeout(200);
+    assert.notEqual(await first(), old); assert.equal(await p.innerText('#when'), 'Şu an'); assert.match(await p.locator('#ahead b').first().innerText(), /Yarın/); assert.deepEqual(p.errors, []);
+  });
+  T('yolda çekmeyen yer: yakındaki son tahmin görünür', async () => {
+    const all = ['om', 'met', 'obs', 'prev', 'air'], p = await open(b, [], { permissions: ['geolocation'], geolocation: { latitude: 41.02, longitude: 28.68 } }); await p.click('#locate'); await has(p, 'Konumum'); await has(p, 'Hava kalitesi');
+    await p.context().setGeolocation({ latitude: 41.05, longitude: 28.70 }); p.broken = all.map(x => x + ':hang'); await p.reload(); await p.waitForFunction(() => /\d°/.test(document.querySelector('#temp').textContent), null, { timeout: 4000 }); await has(p, 'Yenileniyor'); // hiç yanıt gelmiyor
+    p.broken = all; await p.reload(); await has(p, 'Bağlantı kurulamadı'); assert.match(await p.innerText('#temp'), /\d°/);
+    await p.context().setGeolocation({ latitude: 40.6, longitude: 43.1 }); await p.reload(); await has(p, 'ulaşılamadı'); assert.equal(await p.innerText('#temp'), '–'); assert.deepEqual(p.errors, []); // uzaktaki yere başka yerin tahmini verilmez
+  });
   await Promise.all(jobs); await b.close();
 })();
