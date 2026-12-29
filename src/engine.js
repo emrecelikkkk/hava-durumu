@@ -361,7 +361,7 @@ export function nudge(rows, ob, now, transfer, p = TUNING) {
   const t0 = Math.max(ob.ts, rows[0]?.ts ?? 0);
   const f = at(rows, t0, 't');
   if (f === null) return rows;
-  const most = (ob.near ?? 0) >= 0.7 ? 10 : 6, r = clamp(ob.t - f, -most, most) * transfer; // istasyonun hemen yanında daha büyük farka da güvenilir
+  const r = clamp(ob.t - f, -6, 6) * transfer;
   const c0 = ok(ob.cloud) ? at(rows, t0, 'cloud') : null, sky = c0 === null ? 0 : (ob.cloud - c0) * transfer;
   const near = ok(ob.vis) ? ob.near ?? 0 : 0; // sis yereldir: ölçümün payı uzaklıkla hızla azalır
   return rows.map(x => {

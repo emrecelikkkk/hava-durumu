@@ -1,5 +1,5 @@
 // Uygulama dosyalarını saklar; internet yokken de açılır. Tahminler burada değil, uygulamanın kendi önbelleğindedir.
-const C = 'hava-1704cc86', FILES = ['./', 'manifest.webmanifest', 'icon.svg', 'icon.png'];
+const C = 'hava-9a0ad4c6', FILES = ['./', 'manifest.webmanifest', 'icon.svg', 'icon.png'];
 addEventListener('install', e => e.waitUntil(caches.open(C).then(c => c.addAll(FILES)).then(() => skipWaiting())));
 addEventListener('activate', e => e.waitUntil(caches.keys().then(k => Promise.all(k.filter(x => x.startsWith('hava-') && x !== C).map(x => caches.delete(x)))).then(() => clients.claim())));
 addEventListener('fetch', e => {

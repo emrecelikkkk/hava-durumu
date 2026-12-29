@@ -159,7 +159,7 @@ export async function previousRuns(lat, lon, days) {
 // Yakındaki istasyona göre öğrenme; günde iki kez yenilenir.
 export async function calibration(lat, lon) {
   for (const s of nearStations(lat, lon)) {
-    const key = 'cal:' + s.id, hit = cached(key, 12 * HOUR);
+    const key = 'cal2:' + s.id, hit = cached(key, 12 * HOUR);
     if (hit && hit.v.dim !== undefined) return { ...hit.v, station: { ...hit.v.station, km: s.km } };
     const old = cached(key, 30 * DAY), again = old && { ...old.v, station: { ...old.v.station, km: s.km } }; // yenilenemezse bir aya kadar eskisi geçerli
     if (cached('no:' + s.id, HOUR)) { if (again) return again; continue; } // az önce başarısız olan istasyonu zorlama
@@ -266,7 +266,7 @@ export function parseLive(j) {
 let asking = null; // aynı anda iki istek gitmesin
 export const live = () => asking ??= askLive().finally(() => { asking = null; });
 async function askLive() {
-  const c = cached('live2', 300); if (c) return c.v;
-  try { const v = parseLive(await request(HOSTS.live, { timeout: 15000, tries: 3, wait429: 1500 })); keep('live2', v); return v; }
-  catch (e) { const old = cached('live2', 5400); if (old) return old.v; throw e; }
+  const c = cached('live3', 300); if (c) return c.v;
+  try { const v = parseLive(await request(HOSTS.live, { timeout: 15000, tries: 3, wait429: 1500 })); keep('live3', v); return v; }
+  catch (e) { const old = cached('live3', 5400); if (old) return old.v; throw e; }
 }

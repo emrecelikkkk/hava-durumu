@@ -136,3 +136,7 @@ test('şu an: yakın taze istasyon kuru diyorsa yağış yazılmaz, yağış diy
   assert.equal(f(false, 85, 5)[0].kind, 'cloudy'); assert.equal(f(false, 95, 5)[1].kind, 'rain'); // sonraki saatte beklenen yağış silinmez
   assert.equal(f(true, 3, 5)[0].kind, 'rain'); assert.equal(f(false, 95, 100)[0].kind, 'rain'); // uzak istasyon karar vermez
 });
+test('istasyonlar doğru yerde: Ordu, Hakkâri, Bingöl, Şırnak, Ağrı', async () => {
+  const { nearStations } = await import('../src/api.js'), id = (la, lo) => nearStations(la, lo)[0]?.id;
+  assert.equal(id(40.98, 37.88), 'LTCB'); assert.equal(id(37.57, 43.74), 'LTCW'); assert.equal(id(38.88, 40.5), 'LTCU'); assert.equal(id(37.33, 42.19), 'LTCV'); assert.equal(id(39.72, 43.05), 'LTCO');
+});
