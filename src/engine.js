@@ -444,9 +444,9 @@ export function warnings(rows, now, daily = []) {
   // Islak zemin (son 6 saatte yağış) ve 1,5 derece altı: Aralık sınaması OLCUM.md'de.
   const road = next.find(r => r.ts >= now && r.t <= 1.5 && rows.some(q => q.ts <= r.ts && q.ts >= r.ts - 6 * HOUR && q.pop >= 40)); if (road) out.push({ type: 'road', ts: road.ts, v: road.t });
   const hot = top(r => r.feels, 38); if (hot) out.push({ type: 'heat', ts: hot.ts, v: hot.feels, severe: hot.feels >= 43 });
-  // Don, günlük listedeki en düşük sıcaklıkla aynı değeri kullanır.
-  const low = new Map(daily.map(d => [d.minAt, d.min])), deg = r => low.get(r.ts) ?? r.t;
-  const cold = top(r => -deg(r), 0.01); if (cold) out.push({ type: 'frost', ts: cold.ts, v: deg(cold), severe: deg(cold) <= -15 });
+  // Don, günlük listedeki en düşük sıcaklıkla aynı değeri kullanır; 48. saat günün ortasına düşerse o gün bütünüyle sayılır.
+  const end = next.at(-1).ts, lows = daily.filter(d => d.ts <= end && d.minAt >= now - HOUR).map(d => ({ ts: d.minAt, t: d.min }));
+  const cold = [...next, ...lows].reduce((a, b) => b.t < a.t ? b : a); if (cold.t < 0) out.push({ type: 'frost', ts: cold.ts, v: cold.t, severe: cold.t <= -15 });
   const fog = next.find(r => ok(r.vis) && r.vis < 1000); if (fog) out.push({ type: 'fog', ts: fog.ts });
   return out.sort((a, b) => (b.severe ? 1 : 0) - (a.severe ? 1 : 0) || a.ts - b.ts);
 }

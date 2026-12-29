@@ -146,4 +146,5 @@ test('günlük uçlar saatlik değerlerin dışına taşar, don uyarısı aynı 
   const rows = [...Array(48)].map((_, i) => row(i)), key = ts => new Date(ts * 1000).toISOString().slice(0, 10), d = E.buildDaily(rows, { time: rows.map(r => r.ts), models: {} }, key, T0);
   assert.ok(d[1].max > 10.5 && d[1].max < 11.2); assert.ok(d[1].min < 0 && d[1].min > -2, String(d[1].min));
   const w = E.warnings(rows, T0, d).find(x => x.type === 'frost'); assert.equal(w.v, Math.min(d[0].min, d[1].min)); assert.ok(!E.warnings(rows, T0).some(x => x.type === 'frost'));
+  assert.equal(E.warnings(rows, T0, [...d, { ts: T0 + 47 * 3600, minAt: T0 + 60 * 3600, min: -9 }]).find(x => x.type === 'frost').v, -9); // son günün soğuğu 48. saatten sonra da olsa listeyle aynı
 });

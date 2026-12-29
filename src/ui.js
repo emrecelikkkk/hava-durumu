@@ -69,7 +69,7 @@ function story(d) {
   if (!h.length) return '';
   const i = h.findIndex(wet); let s;
   if (i < 0) { const p = h.reduce((a, b) => b.pop > a.pop ? b : a); s = p.pop >= 25 ? `Yağış beklenmiyor ama ihtimal tümüyle sıfır değil: en yüksek ${from(p)} civarında, %${p.pop}.` : 'Önümüzdeki 24 saatte yağış beklenmiyor.'; }
-  else { let e = i; while (e < h.length && (wet(h[e]) || (h[e + 1] && wet(h[e + 1])))) e++; s = i === 0 ? (e >= h.length ? `${word(h[i])} 24 saat boyunca aralıklarla sürüyor.` : `${word(h[i])} ${from(h[e])} civarına kadar sürüyor.`) : `${word(h[i])} ${from(h[i])} civarında başlıyor${e < h.length ? `, ${from(h[e])} civarında bitiyor` : ''}.`;
+  else { let e = i; while (e < h.length && [0, 1, 2].some(k => h[e + k] && wet(h[e + k]))) e++; s = i === 0 ? (e >= h.length ? `${word(h[i])} 24 saat boyunca aralıklarla sürüyor.` : `${word(h[i])} ${from(h[e])} civarına kadar sürüyor.`) : `${word(h[i])} ${from(h[i])} civarında başlıyor${e < h.length ? `, ${from(h[e])} civarında bitiyor` : ''}.`;
     const j = h.findIndex((r, k) => k > e && wet(r)); if (j > 0) s += ` ${word(h[j])} ${from(h[j])} civarında yeniden başlıyor.`; }
   return s;
 }
@@ -80,7 +80,7 @@ function ahead(d) {
   return d.daily.filter(x => x.key > today).slice(0, 3).map(x => {
     const runs = []; x.rows.forEach((r, i) => { if (!RAINY.includes(r.kind)) return; const l = runs.at(-1); if (l && i - l[1] <= 1) l[1] = i + 1; else runs.push([i, i + 1]); });
     const at = i => i >= x.rows.length ? '24:00' : clock(x.rows[i].ts), water = x.snowCm >= 1 ? `, ${nf(x.snowCm)} cm` : x.mm >= 0.1 ? `, ${nf(x.mm, x.mm < 10 ? 1 : 0)} mm` : '';
-    const when = !runs.length ? '' : runs.length > 2 ? `${at(runs[0][0])}–${at(runs.at(-1)[1])} arasında aralıklarla` : runs.map(r => `${at(r[0])}–${at(r[1])}`).join(' ve ');
+    const when = !runs.length ? '' : runs.length === 1 && runs[0][1] - runs[0][0] >= x.rows.length ? 'gün boyu' : runs.length > 2 ? `${at(runs[0][0])}–${at(runs.at(-1)[1])} arasında aralıklarla` : runs.map(r => `${at(r[0])}–${at(r[1])}`).join(' ve ');
     const rain = RAINY.includes(x.kind) ? `${SORT[x.kind]}${when ? ` ${when}` : ', saati belirsiz'}, %${x.pop}${water}.` : when ? `${when} hafif yağış olabilir, %${x.pop}.` : x.pop >= 15 ? `Yağış beklenmiyor, ihtimal %${x.pop}.` : 'Yağış beklenmiyor.';
     return `<p><b>${esc(dayName(x.ts, true))}</b> ${deg(x.min)} / ${deg(x.max)}. ${rain}${(x.gust ?? 0) >= 50 ? ` Rüzgâr hamlesi ${nf(x.gust)} km/sa.` : ''}</p>`;
   }).join('');
