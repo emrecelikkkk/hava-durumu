@@ -63,7 +63,7 @@ button,input,select{font:inherit;color:inherit}button{cursor:pointer}a{color:inh
 #found li[aria-selected=true]{background:var(--line)}#found li.none{cursor:default;color:var(--soft)}
 #saved{display:flex;gap:8px;overflow-x:auto;padding:12px var(--pad) 4px;scrollbar-width:none;position:relative;z-index:2}#saved:empty{display:none}
 #saved button,#save{flex:none;border:0;background:var(--tile);color:var(--ink);border-radius:12px;min-height:44px;padding:0 14px;box-shadow:0 3px 0 #0b1c3026}#saved button[aria-current=true]{background:var(--ink);color:var(--sheet)}
-#read{padding:22px var(--pad) 0;position:relative;z-index:2;pointer-events:none}#read button{pointer-events:auto}
+#read{padding:22px var(--pad) 140px;position:relative;z-index:2;pointer-events:none}#read button{pointer-events:auto}
 .where{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
 h1{font:700 clamp(27px,3.6vw,38px)/1.1 var(--head);letter-spacing:-.01em}
 #save{font-size:15px}
@@ -72,7 +72,7 @@ h1{font:700 clamp(27px,3.6vw,38px)/1.1 var(--head);letter-spacing:-.01em}
 #cond{font:700 clamp(25px,2.8vw,34px)/1.12 var(--head);max-width:min(62vw,460px)}
 #range,#feels{font-size:18px;font-weight:550;max-width:min(52vw,420px)}#range{margin-top:8px}#range b{font-weight:550;display:block}
 #status{font-size:15px;margin-top:4px;max-width:min(50vw,360px)}#status:has(.bad){max-width:min(88vw,460px)}
-#status button{border:0;background:none;text-decoration:underline;text-underline-offset:3px;padding:10px 4px}
+#status button{border:0;background:none;text-decoration:underline;text-underline-offset:3px;padding:11px 4px}
 #status .bad{display:inline-block;background:#b3260e;color:#fff;border-radius:10px;padding:6px 12px;font-weight:600}
 #person{position:absolute;right:max(3vw,calc((100vw - 960px)/2));bottom:92px;height:min(43%,370px);aspect-ratio:200/330;max-width:50vw;z-index:1}
 #person svg{width:100%;height:100%;overflow:visible;display:block}
@@ -131,12 +131,14 @@ footer{font-size:15px;color:var(--soft);border-top:1px solid var(--line);padding
 @media(max-width:860px){.scroll{padding-left:0}#facts dd:first-of-type{font-size:22px}main{grid-template-columns:minmax(0,1fr);gap:46px}#facts{grid-template-columns:repeat(2,minmax(0,1fr));column-gap:24px}#locate span{display:none}#unit{margin-left:0}}
 @media(max-width:420px){summary{grid-template-columns:minmax(80px,1fr) 46px 36px 32px minmax(28px,70px) 32px 10px;gap:6px}}
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}.drop{transform:translateY(calc(var(--r)*1vh))}.flake{transform:translateY(calc(var(--r)*1vh))}.cloud{transform:translateX(calc(var(--r)*.8vw))}.gust{display:none}}
+@media(max-width:560px){.where{flex-wrap:nowrap}h1{font-size:25px;overflow-wrap:anywhere}#land{height:240px;bottom:24px}#read{padding:18px var(--pad) 134px}#cond{font-size:24px;max-width:46vw}#temp{font-size:clamp(116px,36vw,150px)}#person{height:min(40%,340px,80vw)}}
+@media(max-width:340px){summary{grid-template-columns:minmax(74px,1fr) 46px 32px 34px minmax(14px,40px) 32px 10px;gap:5px}summary .ic{width:32px;height:32px}.n{font-size:18px}h1{font-size:21px}#person{height:min(38%,70vw)}#range,#feels{font-size:17px}}
 </style>
 </head>
 <body>
 <header id="hero">
   <div id="scene" aria-hidden="true"></div>
-  <svg id="land" viewBox="0 0 400 300" preserveAspectRatio="none" aria-hidden="true"><path class="far" d="M0 96C48 58 96 50 150 78S250 30 312 44S380 78 400 70V300H0z"/><path class="mid" d="M0 168C60 118 120 128 176 150S290 100 340 112S390 132 400 128V300H0z"/><path class="front" d="M0 214C70 196 130 222 200 214S320 172 400 186V300H0z"/></svg>
+  <svg id="land" viewBox="0 0 400 300" preserveAspectRatio="none" aria-hidden="true"><path class="far" d="M0 96C48 58 96 50 150 78S250 30 312 44S380 78 400 70V300H0z"/><path class="mid" d="M0 168C60 118 120 128 176 150S290 100 340 112S390 132 400 128V300H0z"/><path class="front" d="M0 214C70 196 130 222 200 214S320 172 400 186V400H0z"/></svg>
   <div class="bar">
     <form id="search" role="search">
       <label class="vh" for="q">Şehir ya da ilçe ara</label>
