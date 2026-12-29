@@ -88,3 +88,5 @@ Kasım–Aralık 2026 arşivinde art arda gelen istasyon raporları eşleştiril
 | 45–110 dk | sonra | %68 | %29 | %92,4 |
 
 Taze rapor "kuru" derken eski kuralın yazdığı yağışın %69'u yanlıştı; artık yazılmıyor. Bedeli: rapordan sonra yeni başlayan yağış, sonraki rapora kadar "şu an" satırında görünmez. Sonraki saatlerin tahmini değişmedi. Katsayılar bütün istasyonlarla bulundu; istasyonlar ikiye bölünerek yapılan sınamada sonuç neredeyse aynıydı.
+
+Saat başı rapor veren istasyonlar için sınır sonradan 75 dakikaya çıkarıldı: 60–75 dakikalık raporda ölçüme uymak yağışın %72'sini, formül %69'unu yakaladı; yanlış çıkan pay ikisinde de %28. Yukarıdaki ikinci satır 45 dakikalık sınırla ölçülmüştür.

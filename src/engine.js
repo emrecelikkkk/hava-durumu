@@ -349,6 +349,7 @@ function popNow(pop, raining, hours) {
   return chance(POP_NOW[k], [1, Math.log(p / (1 - p)), raining ? 1 : 0]);
 }
 // "Şu an" için aynı hesap, raporun yaşına göre (dakika üst sınırı): saatlik yerine rapor rapor eşleştirildi.
+const FRESH = 1.25 * HOUR; // saat başı rapor veren istasyonda da ölçüm iki rapor arasında geçerli kalsın
 const POP_AGE = [[40, [-1.82, 0.66, 3.63]], [75, [-1.42, 0.70, 2.71]], [120, [-1.36, 0.73, 2.39]]];
 function popAge(pop, raining, minutes) {
   const p = clamp(pop / 100, 0.01, 0.99);
@@ -373,7 +374,7 @@ export function nudge(rows, ob, now, transfer, p = TUNING) {
     if (typeof ob.rain === 'boolean' && gap >= 0) {
       pop = Math.round(x.pop + transfer * ((current ? popAge(x.pop, ob.rain, (now - ob.ts) / 60) : popNow(x.pop, ob.rain, Math.max(1, gap))) - x.pop));
       // Yakın ve taze ölçüm varken "şu an" için ona uymak, tahmine uymaktan isabetlidir.
-      if (current && now - ob.ts < 0.75 * HOUR && transfer >= 0.6) pop = ob.rain ? Math.max(pop, x.wetAt ?? 40) : Math.min(pop, (x.wetAt ?? 40) - 1);
+      if (current && now - ob.ts <= FRESH && transfer >= 0.6) pop = ob.rain ? Math.max(pop, x.wetAt ?? 40) : Math.min(pop, (x.wetAt ?? 40) - 1);
     }
     const soon = x.ts - ob.ts < 3 * HOUR;
     // Düz yağmur ölçülüyorsa sonraki saatlerde kara dönme payı düşüktür (arşiv: 1,5–3 derecede %6–15).
@@ -381,7 +382,7 @@ export function nudge(rows, ob, now, transfer, p = TUNING) {
     const cloud = gap >= 0 && gap <= 15 ? clamp(x.cloud + sky * 0.95 * Math.exp(-Math.max(1, gap) / 15), 0, 100) : x.cloud;
     let { sight, seen } = x; const g = [1, 2, 3, 4, 6, 9, 12].find(k => Math.max(1, gap) <= k);
     if (sight && near && gap >= 0 && g) { const c = VIS_NOW[g], q = c.b[0] * sight.q + c.b[1] * (Math.log(10) - lnKm(ob.vis)) + (ob.vis < 1000 ? c.b[2] : 0); sight = { ...sight, l: sight.l.map((v, i) => v + near * (c.a[i] + q - v)) }; }
-    if (current && near >= 0.7 && now - ob.ts < HOUR) seen = ob.vis; // istasyonun hemen yanı: ölçülen değer
+    if (current && near >= 0.7 && now - ob.ts <= FRESH) seen = ob.vis; // istasyonun hemen yanı: ölçülen değer
     return finish({ ...x, t: x.t + d, lo: x.lo + d, hi: x.hi + d, pop, snowy, cloud, sight, seen });
   });
 }

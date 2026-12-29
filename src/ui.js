@@ -69,7 +69,8 @@ function story(d) {
   if (!h.length) return '';
   const i = h.findIndex(wet); let s;
   if (i < 0) { const p = h.reduce((a, b) => b.pop > a.pop ? b : a); s = p.pop >= 25 ? `Yağış beklenmiyor ama ihtimal tümüyle sıfır değil: en yüksek ${from(p)} civarında, %${p.pop}.` : 'Önümüzdeki 24 saatte yağış beklenmiyor.'; }
-  else { let e = i; while (e < h.length && (wet(h[e]) || (h[e + 1] && wet(h[e + 1])))) e++; s = i === 0 ? (e >= h.length ? `${word(h[i])} 24 saat boyunca aralıklarla sürüyor.` : `${word(h[i])} ${from(h[e])} civarına kadar sürüyor.`) : `${word(h[i])} ${from(h[i])} civarında başlıyor${e < h.length ? `, ${from(h[e])} civarında bitiyor` : ''}.`; }
+  else { let e = i; while (e < h.length && (wet(h[e]) || (h[e + 1] && wet(h[e + 1])))) e++; s = i === 0 ? (e >= h.length ? `${word(h[i])} 24 saat boyunca aralıklarla sürüyor.` : `${word(h[i])} ${from(h[e])} civarına kadar sürüyor.`) : `${word(h[i])} ${from(h[i])} civarında başlıyor${e < h.length ? `, ${from(h[e])} civarında bitiyor` : ''}.`;
+    const j = h.findIndex((r, k) => k > e && wet(r)); if (j > 0) s += ` ${word(h[j])} ${from(h[j])} civarında yeniden başlıyor.`; }
   const a = d.daily.find(x => x.key === key(now())), b = d.daily.find(x => x.key === key(now() + 86400));
   if (a?.rows.length >= 20 && b) { const u = t => Math.round(S.f ? t * 1.8 + 32 : t), f = u(b.max) - u(a.max); s += Math.abs(f) < 2 ? ' Yarın sıcaklık bugünküne yakın.' : ` Yarın bugünden ${Math.abs(f)}° daha ${f > 0 ? 'sıcak' : 'soğuk'}.`; }
   return s;
