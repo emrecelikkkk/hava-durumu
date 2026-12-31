@@ -82,6 +82,8 @@ test('yakın istasyon yağış bildiriyorsa şu an yağışlı görünür', () =
 test('yedek kaynak günün ortasında başlasa da bugün listede', () => {
   const fc = mk(), cut = 15; fc.time = fc.time.slice(cut); for (const m of Object.values(fc.models)) for (const k in m) m[k] = m[k].slice(cut);
   const key = ts => new Date(ts * 1000).toISOString().slice(0, 10), d = E.buildDaily(E.buildHourly(fc, { lat: 41, lon: 29, now: T0 + cut * H }), fc, key, T0 + cut * H); assert.equal(d[0].key, key(T0));
+  assert.equal(d[0].part, true); assert.equal(d[1].part, false); // eksik gün ekranda "kalan saatler" diye yazılır
+  const late = E.buildDaily(E.buildHourly(fc, { lat: 41, lon: 29, now: T0 + 21 * H }), fc, key, T0 + 21 * H); assert.equal(late[0].night, true); assert.equal(late[1].night, false);
 });
 test('kar: 0 derecede kar, 6 derecede yağmur; soğukta aynı oy daha yüksek olasılık', () => {
   const at = (t, code) => { const fc = mk(); fc.models.gfs_seamless = structuredClone(fc.models.icon_seamless); for (const m of Object.values(fc.models)) { m.t = m.t.map(() => t); m.mm = m.mm.map(() => .5); m.code = m.code.map(() => code); } return E.buildHourly(fc, { lat: 41, lon: 29, now: T0 })[3]; };

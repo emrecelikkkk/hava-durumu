@@ -595,7 +595,8 @@ function buildDaily(rows, fc, dayKey, now = 0) {
     else if (pop >= 50) kind = condition({ ...left.reduce((a, b) => b.pop > a.pop ? b : a), wetAt: 0 }); // günün olasılığı yüksekse simge kuru kalmaz
     else { const c = span.reduce((a, b) => a + b.cloud, 0) / span.length, fog = span.filter(r => r.kind === 'fog').length > span.length / 2; kind = fog ? 'fog' : c >= 80 ? 'cloudy' : c >= 45 ? 'mostly' : c >= 18 ? 'partly' : 'clear'; }
     out.push({
-      key, ts: h[0].ts, rows: h, max: max.t + up, min: min.t - down, minAt: min.ts, maxLo: max.lo + up, maxHi: max.hi + up, minLo: min.lo - down, minHi: min.hi - down, kind, pop,
+      key, ts: h[0].ts, rows: h, part: h.length < 20, night: !lit.length, // part: günün başı elde yok; night: günden yalnızca gece kaldı
+      max: max.t + up, min: min.t - down, minAt: min.ts, maxLo: max.lo + up, maxHi: max.hi + up, minLo: min.lo - down, minHi: min.hi - down, kind, pop,
       mm: left.reduce((a, r) => a + r.mm, 0), snowCm: left.reduce((a, r) => a + r.snowCm, 0), wind: Math.max(...h.map(r => r.wind ?? 0)),
       gust: h.some(r => r.gust !== null) ? Math.max(...h.map(r => r.gust ?? 0)) : null, uv: Math.max(...h.map(r => r.uv ?? 0)), sd: h.reduce((a, r) => a + r.sd, 0) / h.length,
     });
@@ -7069,7 +7070,7 @@ function readout() {
   const h = view[S.i] ?? view[0], live = S.i === 0, day = S.d.daily.find(x => x.key === key(h.ts));
   $('when').textContent = live ? 'Şu an' : `${dayName(h.ts, true)} ${clock(h.ts)}`;
   $('temp').textContent = deg(h.t); $('cond').textContent = sky(h);
-  $('range').innerHTML = day ? `<b>En yüksek ${deg(Math.max(day.max, h.t))}</b> <b>En düşük ${deg(Math.min(day.min, h.t))}</b>` : '';
+  $('range').innerHTML = day ? `${day.part ? 'Kalan saatlerde: ' : ''}<b>En yüksek ${deg(Math.max(day.max, h.t))}</b> <b>En düşük ${deg(Math.min(day.min, h.t))}</b>` : '';
   $('feels').textContent = `Hissedilen ${deg(h.feels)}`;
   $('scrub').value = S.i; $('scrub').setAttribute('aria-valuetext', `${$('when').textContent}, ${deg(h.t)}, ${sky(h)}`);
   stage(h);
@@ -7094,8 +7095,8 @@ function days(d) {
   const lo = Math.min(...list.map(x => x.min)), hi = Math.max(...list.map(x => x.max), lo + 1), p = t => (t - lo) / (hi - lo) * 100;
   return list.map(x => {
     const mid = x.rows.find(r => r.elev === Math.max(...x.rows.map(q => q.elev))), s = sunTimes(x.ts, x.ts + 86400, S.place.lat, S.place.lon), water = x.snowCm >= 1 ? `${nf(x.snowCm)} cm kar` : x.mm >= 0.1 ? `${nf(x.mm, x.mm < 10 ? 1 : 0)} mm` : '';
-    const f = [s.rise && s.set ? `Gün doğumu ${clock(s.rise)}, gün batımı ${clock(s.set)}.` : '', x.gust === null ? `En sert rüzgâr ${nf(x.wind)} km/sa.` : `En sert rüzgâr hamlesi ${nf(x.gust)} km/sa.`, x.uv >= 1 ? `UV en çok ${nf(x.uv)}.` : '', `En yüksek sıcaklık büyük olasılıkla ${deg(x.maxLo)} ile ${deg(x.maxHi)} arasında.`].filter(Boolean).join(' ');
-    return `<details data-k="${x.key}"><summary><span><b>${esc(dayName(x.ts, true))}</b><small>${fmt(mid.ts, { day: 'numeric', month: 'long' })}</small></span><span class="wet">${x.pop >= 15 ? `%${x.pop}${water ? `<span>${water}</span>` : ''}` : ''}</span>${icon(x.kind)}<span class="n">${deg(x.min)}</span><span class="track"><i style="left:${p(x.min)}%;width:${Math.max(3, p(x.max) - p(x.min))}%;background:linear-gradient(90deg,${tone(x.min)},${tone(x.max)})"></i></span><span class="n x">${deg(x.max)}</span></summary><div class="open"><p>${f}</p><div class="eight">${x.rows.filter((_, i) => i % 3 === 0).slice(0, 8).map(r => hourCell(r, 0, [])).join('')}</div></div></details>`;
+    const f = [s.rise && s.set ? `Gün doğumu ${clock(s.rise)}, gün batımı ${clock(s.set)}.` : '', x.gust === null ? `En sert rüzgâr ${nf(x.wind)} km/sa.` : `En sert rüzgâr hamlesi ${nf(x.gust)} km/sa.`, x.uv >= 1 ? `UV en çok ${nf(x.uv)}.` : '', `${x.part ? 'Kalan saatlerde en' : 'En'} yüksek sıcaklık büyük olasılıkla ${deg(x.maxLo)} ile ${deg(x.maxHi)} arasında.`].filter(Boolean).join(' ');
+    return `<details data-k="${x.key}"><summary><span><b>${esc(dayName(x.ts, true))}</b><small>${fmt(mid.ts, { day: 'numeric', month: 'long' })}${x.part ? ', kalan saatler' : ''}</small></span><span class="wet">${x.pop >= 15 ? `%${x.pop}${water ? `<span>${water}</span>` : ''}` : ''}</span>${icon(x.kind, !x.night)}<span class="n">${deg(x.min)}</span><span class="track"><i style="left:${p(x.min)}%;width:${Math.max(3, p(x.max) - p(x.min))}%;background:linear-gradient(90deg,${tone(x.min)},${tone(x.max)})"></i></span><span class="n x">${deg(x.max)}</span></summary><div class="open"><p>${f}</p><div class="eight">${x.rows.filter((_, i) => i % 3 === 0).slice(0, 8).map(r => hourCell(r, 0, [])).join('')}</div></div></details>`;
   }).join('');
 }
 function trust(d) {
@@ -7114,7 +7115,7 @@ function facts(d) {
   const l = [
     ['Rüzgâr', h.wind === null ? null : `${arrow(h.dir)}${nf(h.wind)} km/sa`, `${h.dir === null ? '' : windName(h.dir) + ' yönünden'}${h.gust === null ? '' : `${h.dir === null ? '' : ', '}hamle ${nf(h.gust)} km/sa`}`],
     ['Nem', h.rh === null ? null : `%${nf(h.rh)}`, h.dew === null ? '' : `çiy noktası ${deg(h.dew)}`],
-    ['UV, günün en yükseği', nf(uv), uv < 3 ? 'korunma gerekmez' : uv < 6 ? 'öğlen gölgede kalın' : uv < 8 ? 'güneş kremi ve şapka' : 'öğlen güneşe çıkmayın'],
+    [t0?.part ? 'UV, kalan saatlerde' : 'UV, günün en yükseği', nf(uv), uv < 3 ? 'korunma gerekmez' : uv < 6 ? 'öğlen gölgede kalın' : uv < 8 ? 'güneş kremi ve şapka' : 'öğlen güneşe çıkmayın'],
     ['Hava kalitesi', d.air ? nf(d.air.european_aqi) : null, d.air ? `${AQI(d.air.european_aqi)}, PM2,5: ${nf(d.air.pm2_5)} µg/m³` : ''],
     ['Basınç', h.press === null ? null : `${Math.round(h.press)} hPa`, dp > 1 ? '3 saatte yükselecek' : dp < -1 ? '3 saatte düşecek' : '3 saat boyunca sabit'],
     ['Görüş mesafesi', h.vis === null ? null : h.seen != null || h.vis >= 9500 ? far(h.vis) : h.vis < 1000 ? '1 km altı' : `yaklaşık ${far(h.vis)}`, [h.vis < 1000 ? 'trafikte dikkat' : '', d.ob && d.ob.vis != null && now() - d.ob.ts < 1.5 * HOUR ? `${esc(d.station.name)} (${nf(d.station.km)} km) ${clock(d.ob.ts)} ölçümü: ${far(d.ob.vis)}` : 'Yakında güncel ölçüm yok, bu yalnızca tahmin'].filter(Boolean).join('. ')],

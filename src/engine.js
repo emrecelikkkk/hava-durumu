@@ -422,7 +422,8 @@ export function buildDaily(rows, fc, dayKey, now = 0) {
     else if (pop >= 50) kind = condition({ ...left.reduce((a, b) => b.pop > a.pop ? b : a), wetAt: 0 }); // günün olasılığı yüksekse simge kuru kalmaz
     else { const c = span.reduce((a, b) => a + b.cloud, 0) / span.length, fog = span.filter(r => r.kind === 'fog').length > span.length / 2; kind = fog ? 'fog' : c >= 80 ? 'cloudy' : c >= 45 ? 'mostly' : c >= 18 ? 'partly' : 'clear'; }
     out.push({
-      key, ts: h[0].ts, rows: h, max: max.t + up, min: min.t - down, minAt: min.ts, maxLo: max.lo + up, maxHi: max.hi + up, minLo: min.lo - down, minHi: min.hi - down, kind, pop,
+      key, ts: h[0].ts, rows: h, part: h.length < 20, night: !lit.length, // part: günün başı elde yok; night: günden yalnızca gece kaldı
+      max: max.t + up, min: min.t - down, minAt: min.ts, maxLo: max.lo + up, maxHi: max.hi + up, minLo: min.lo - down, minHi: min.hi - down, kind, pop,
       mm: left.reduce((a, r) => a + r.mm, 0), snowCm: left.reduce((a, r) => a + r.snowCm, 0), wind: Math.max(...h.map(r => r.wind ?? 0)),
       gust: h.some(r => r.gust !== null) ? Math.max(...h.map(r => r.gust ?? 0)) : null, uv: Math.max(...h.map(r => r.uv ?? 0)), sd: h.reduce((a, r) => a + r.sd, 0) / h.length,
     });
