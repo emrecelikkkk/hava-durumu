@@ -6594,7 +6594,10 @@ const { store, request, parseModels, openMeteo, parseMetNo, metNo, distance, nea
 const HOUR = 3600, DAY = 86400;
 const HOSTS = { fc: 'https://api.open-meteo.com/v1/forecast', prev: 'https://previous-runs-api.open-meteo.com/v1/forecast',
   geo: 'https://geocoding-api.open-meteo.com/v1/search', air: 'https://air-quality-api.open-meteo.com/v1/air-quality',
-  met: 'https://api.met.no/weatherapi/locationforecast/2.0/complete', obs: 'https://mesonet.agron.iastate.edu/cgi-bin/request/asos.py', live: 'https://mesonet.agron.iastate.edu/api/1/currents.json?network=TR__ASOS' };
+  met: 'https://api.met.no/weatherapi/locationforecast/2.0/complete', obs: '/cgi-bin/request/asos.py', live: '/api/1/currents.json?network=TR__ASOS' };
+// İstasyon arşivi 2027 başında yeni adrese taşınıyor; eski adres tarayıcıya kapalı bir yönlendirme veriyor. Biri yanıt vermezse öbürü denenir.
+const IEM = ['https://iem.weather.im', 'https://mesonet.agron.iastate.edu'];
+const fromStations = (path, o) => request(IEM[0] + path, o).catch(e => { if (e.status === 429) throw e; return request(IEM[1] + path, { ...o, tries: 1 }); });
 const VARS = { t: 'temperature_2m', rh: 'relative_humidity_2m', mm: 'precipitation', snow: 'snowfall', cloud: 'cloud_cover', wind: 'wind_speed_10m',
   gust: 'wind_gusts_10m', dir: 'wind_direction_10m', press: 'pressure_msl', vis: 'visibility', uv: 'uv_index', pp: 'precipitation_probability', code: 'weather_code' };
 
@@ -6727,7 +6730,7 @@ function hourlyObs(list) {
 async function observations(id, days, now = Date.now() / 1000) {
   const a = new Date((now - days * DAY) * 1000), b = new Date((now + DAY) * 1000), f = (d, n) => `year${n}=${d.getUTCFullYear()}&month${n}=${d.getUTCMonth() + 1}&day${n}=${d.getUTCDate()}`;
   const data = ['tmpc', 'relh', 'sknt', 'gust', 'drct', 'mslp', 'wxcodes', 'vsby', 'skyc1', 'skyc2', 'skyc3', 'skyc4'].map(v => 'data=' + v).join('&');
-  return parseObs(await request(`${HOSTS.obs}?station=${id}&${data}&${f(a, 1)}&${f(b, 2)}&tz=Etc/UTC&format=onlycomma&latlon=no&elev=no&missing=M&trace=T&direct=no&report_type=3&report_type=4`, { as: 'text', timeout: 20000, tries: 3, wait429: 1500 }));
+  return parseObs(await fromStations(`${HOSTS.obs}?station=${id}&${data}&${f(a, 1)}&${f(b, 2)}&tz=Etc/UTC&format=onlycomma&latlon=no&elev=no&missing=M&trace=T&direct=no&report_type=3&report_type=4`, { as: 'text', timeout: 20000, tries: 3, wait429: 1500 }));
 }
 function parsePrev(j, ids) {
   const h = j?.hourly, models = {};
@@ -6869,7 +6872,7 @@ let asking = null; // aynı anda iki istek gitmesin
 const live = () => asking ??= askLive().finally(() => { asking = null; });
 async function askLive() {
   const c = cached('live3', 300); if (c) return c.v;
-  try { const v = parseLive(await request(HOSTS.live, { timeout: 15000, tries: 3, wait429: 1500 })); keep('live3', v); return v; }
+  try { const v = parseLive(await fromStations(HOSTS.live, { timeout: 15000, tries: 2, wait429: 1500 })); keep('live3', v); return v; }
   catch (e) { const old = cached('live3', 5400); if (old) return old.v; throw e; }
 }
 

@@ -19,8 +19,8 @@ async function open(b, broken = [], opt = {}) {
   const c = await b.newContext({ viewport: { width: 1280, height: 860 }, locale: 'tr-TR', timezoneId: 'Europe/Istanbul', ...opt }), p = await c.newPage(); p.errors = []; p.broken = broken; p.foggy = opt.foggy;
   p.on('pageerror', e => p.errors.push(e.message));
   await p.route(/^https?:/, r => {
-    const u = new URL(r.request().url()), host = u.hostname, name = { 'api.open-meteo.com': 'om', 'previous-runs-api.open-meteo.com': 'prev', 'geocoding-api.open-meteo.com': 'geo', 'air-quality-api.open-meteo.com': 'air', 'api.met.no': 'met', 'mesonet.agron.iastate.edu': 'obs' }[host];
-    if (p.broken.includes(name) || !name) return r.abort(); if (p.broken.includes(name + ':hang')) return;
+    const u = new URL(r.request().url()), host = u.hostname, name = { 'api.open-meteo.com': 'om', 'previous-runs-api.open-meteo.com': 'prev', 'geocoding-api.open-meteo.com': 'geo', 'air-quality-api.open-meteo.com': 'air', 'api.met.no': 'met', 'iem.weather.im': 'obs', 'mesonet.agron.iastate.edu': 'obs' }[host];
+    if (p.broken.includes(name) || p.broken.includes(host) || !name) return r.abort(); if (p.broken.includes(name + ':hang')) return;
     if (p.broken.includes(name + ':junk')) return r.fulfill({ json: { reason: 'x' }, headers: { 'access-control-allow-origin': '*' } });
     const h = { 'access-control-allow-origin': '*' };
     if (u.pathname.endsWith('currents.json')) { const at = m => new Date(Date.now() - m * 6e4).toISOString(), o = (station, c, m = 10, x = {}) => ({ station, tmpf: c * 1.8 + 32, utc_valid: at(m), sknt: 10, gust: null, wxcodes: null, ...x });
@@ -48,6 +48,7 @@ async function open(b, broken = [], opt = {}) {
     assert.equal(await p.evaluate(() => document.documentElement.scrollWidth > innerWidth), false); if (shots) await p.screenshot({ path: `${shots}/tel${w}.png`, fullPage: true }); assert.deepEqual(p.errors, []);
   });
   T('istasyon ve hava kalitesi yok: tahmin yine gelir', async () => { const p = await open(b, ['obs', 'prev', 'air']); await has(p, 'isabet ölçülemedi'); assert.deepEqual(p.errors, []); });
+  for (const h of ['iem.weather.im', 'mesonet.agron.iastate.edu']) T(`istasyon adresi kapalı (${h}): öbüründen alınır`, async () => { const p = await open(b, [h]); await has(p, 'Tahmin geçmişte ne kadar tuttu?'); await has(p, 'ölçümü:'); assert.deepEqual(p.errors, []); });
   T('geçmiş tahmin kotası dolu: istasyon ölçümü yine kullanılır', async () => { const p = await open(b, ['prev']); await has(p, 'istasyonu '); await has(p, 'isabet ölçülemedi'); assert.deepEqual(p.errors, []); });
   T('ana kaynak bozuk: Norveç yedeği', async () => { const p = await open(b, ['om:junk']); await has(p, 'yedek kaynak'); assert.match(await p.innerText('#alerts'), /hamlesi verisi eksik/); assert.deepEqual(p.errors, []); });
   T('hepsi çöker: son tahmin, sonra kendiliğinden toparlanma', async () => {
